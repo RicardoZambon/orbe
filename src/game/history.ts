@@ -1,5 +1,5 @@
 import type { World } from '../world/store.ts'
-import { isPlant } from '../world/blocks.ts'
+import { isPlant, restOf } from '../world/blocks.ts'
 import { TOP } from '../world/geo.ts'
 export type Cell = readonly [x: number, y: number, z: number, b: number]
 type Change = [x: number, y: number, z: number, was: number, now: number]
@@ -13,7 +13,7 @@ export class History {
   apply(cells: Iterable<Cell>, join = false): number {
     const done: Change[] = []
     const one = (x: number, y: number, z: number, b: number) => { const was = this.world.set(x, y, z, b); if (was >= 0) done.push([x, y, z, was, b]) }
-    for (const [x, y, z, b] of cells) { one(x, y, z, b); if (y + 1 < TOP && isPlant(this.world.get(x, y + 1, z))) one(x, y + 1, z, 0) }
+    for (const [x, y, z, b] of cells) { one(x, y, z, b); const up = y + 1 < TOP ? this.world.get(x, y + 1, z) : 0; if (isPlant(up)) one(x, y + 1, z, restOf(up)) }
     if (!done.length) return 0
     for (const g of this.future) this.size -= g.length; this.future = []
     if (join && this.past.length) this.past[this.past.length - 1]!.push(...done); else this.past.push(done)

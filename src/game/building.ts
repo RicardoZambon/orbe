@@ -1,4 +1,4 @@
-import { isGreen, isPlant, isWater } from '../world/blocks.ts'
+import { isGreen, isPlant, isWater, restOf } from '../world/blocks.ts'
 import type { World } from '../world/store.ts'
 import type { Cell } from './history.ts'
 import { mirrorModel, turnModel, type Kit } from './model.ts'
@@ -15,7 +15,7 @@ export class Building {
   /** What must go away before building: ground and plants inside the space of the kit. Water stays. */
   clearing(w: World): Cell[] {
     const out: Cell[] = [], keep = new Set(this.steps.flatMap(s => s.cells.map(c => `${c[0]},${c[1]},${c[2]}`))), { x: X, y: Y, z: Z } = this.site
-    for (let y = 0; y < this.size[1] + 8; y++) for (let z = 0; z < this.size[2]; z++) for (let x = 0; x < this.size[0]; x++) { const b = w.get(X + x, Y + y, Z + z); if (!b || isWater(b)) continue; if (y >= this.size[1] ? isGreen(b) || isPlant(b) : !keep.has(`${X + x},${Y + y},${Z + z}`) || !isGreen(b)) out.push([X + x, Y + y, Z + z, 0]) }
+    for (let y = 0; y < this.size[1] + 8; y++) for (let z = 0; z < this.size[2]; z++) for (let x = 0; x < this.size[0]; x++) { const b = w.get(X + x, Y + y, Z + z); if (!b || isWater(b)) continue; if (y >= this.size[1] ? isGreen(b) || isPlant(b) : !keep.has(`${X + x},${Y + y},${Z + z}`) || !isGreen(b)) out.push([X + x, Y + y, Z + z, restOf(b)]) }
     return out
   }
 }

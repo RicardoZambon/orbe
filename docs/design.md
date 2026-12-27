@@ -44,4 +44,5 @@ The interface keeps the look of a nautical chart: dark ink, pale paper, and mage
 - Workers generate chunks and build meshes. Equal faces are merged. If the browser allows no worker, the page does the work itself.
 - Beyond the chunks, a simple relief of the same Earth reaches to the horizon.
 - Only the changes of the player are saved, in the browser database, with export to a file.
+- Only one tab may save. A second tab shows the world and says that it does not save. This keeps one tab from writing over the work of the other.
 - The build is one HTML file that also works when opened from disk.

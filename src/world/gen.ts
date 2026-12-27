@@ -12,10 +12,10 @@ const plant = (m: number) => block(m, Shape.plant)
 type Put = (x: number, y: number, z: number, b: number, force?: boolean) => void
 /** Height above the ground and shape of each tree. All sizes come from the hash of the place. */
 export function growTree(kind: Tree, x: number, y: number, z: number, put: Put) {
-  const r = (n: number) => hash(x, z, 100 + n), log = (h: number, m: number) => { for (let k = 1; k <= h; k++) put(x, y + k, z, m, true) }
+  const r = (n: number) => hash(wrapX(x), z, 100 + n), log = (h: number, m: number) => { for (let k = 1; k <= h; k++) put(x, y + k, z, m, true) }
   const ball = (cx: number, cy: number, cz: number, w: number, h: number, m: number) => {
     const n = Math.ceil(w), v = Math.ceil(h)
-    for (let j = -v; j <= v; j++) for (let k = -n; k <= n; k++) for (let i = -n; i <= n; i++) { const d = (i * i + k * k) / (w * w) + j * j / (h * h); if (d < 1 - 0.28 * hash(cx + i, cz + k * 7 + j * 31, 60)) put(cx + i, cy + j, cz + k, m) }
+    for (let j = -v; j <= v; j++) for (let k = -n; k <= n; k++) for (let i = -n; i <= n; i++) { const d = (i * i + k * k) / (w * w) + j * j / (h * h); if (d < 1 - 0.28 * hash(wrapX(cx + i), cz + k * 7 + j * 31, 60)) put(cx + i, cy + j, cz + k, m) }
   }
   const lean = (h: number, m: number, dx: number, dz: number, bend: number): [number, number] => { let px = x, pz = z; for (let k = 1; k <= h; k++) { px = x + Math.round(dx * (k / h) ** 2 * bend); pz = z + Math.round(dz * (k / h) ** 2 * bend); put(px, y + k, pz, m, true) } return [px, pz] }
   switch (kind) {

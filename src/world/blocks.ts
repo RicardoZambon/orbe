@@ -46,6 +46,8 @@ export const isGreen = (b: number) => byId[b & 127]?.group === 'green'
 export const lightOf = (b: number) => LIGHT[b & 127]!
 /** A full opaque cube hides the faces that touch it. */
 export const opaque = (b: number) => b !== 0 && (b & 0x780) === 0 && CLEAR[b & 127] === 0
+/** What is left when this block goes: seaweed leaves water behind. */
+export const restOf = (b: number) => (b & 127) === M.kelp ? WATER : 0
 export const isWater = (b: number) => (b & 127) === WATER
 
 export type Box = [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number]

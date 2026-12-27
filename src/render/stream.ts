@@ -3,7 +3,7 @@ import { chunkKey, SECTIONS } from '../world/gen.ts'
 import { H, W } from '../world/geo.ts'
 import type { SectionMesh } from '../world/mesh.ts'
 import { meshSection } from '../world/mesh.ts'
-import type { World } from '../world/store.ts'
+import type { Padded, World } from '../world/store.ts'
 import type { Answer, Job } from '../world/jobs.ts'
 import { runner } from '../world/jobs.ts'
 import EarthWorker from '../world/worker.ts?worker&inline'
@@ -82,10 +82,10 @@ export class Stream {
     if (n.state !== 'here' || d > this.radius) return false
     let low = 999
     for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { if (cz + j < 0 || cz + j >= CZ) continue; const c = this.world.chunks.get(this.key(ux + i, cz + j)); if (!c) return false; low = Math.min(low, c.low) }
-    const cx = ((ux % CX) + CX) % CX, c = this.world.chunks.get(key)!, parts: { s: number; blocks: Uint16Array; tops: Uint8Array }[] = []
+    const cx = ((ux % CX) + CX) % CX, c = this.world.chunks.get(key)!, parts: (Padded & { s: number })[] = []
     for (let s = 0; s < SECTIONS; s++) { if (c.sections[s] === 0 || (s + 1) * 32 <= low - 1) continue; const p = this.world.padded(cx, cz, s); if (p) parts.push({ s, ...p }) }
     n.state = 'mesh'; const version = n.version.slice()
-    this.send({ kind: 'mesh', parts }, a => { this.keep(this.times.mesh, a.ms); if (n.dead) return; n.state = 'done'; for (const m of a.meshes!) if (n.version[m.s] === version[m.s]) this.onMesh(ux, cz, m.s, m.mesh); this.onMesh(ux, cz, -1, { solid: null, water: null }) }, parts.flatMap(p => [p.blocks.buffer, p.tops.buffer]))
+    this.send({ kind: 'mesh', parts }, a => { this.keep(this.times.mesh, a.ms); if (n.dead) return; n.state = 'done'; for (const m of a.meshes!) if (n.version[m.s] === version[m.s]) this.onMesh(ux, cz, m.s, m.mesh); this.onMesh(ux, cz, -1, { solid: null, water: null }) }, parts.flatMap(p => [p.blocks.buffer, p.tops.buffer, p.deep.buffer]))
     return true
   }
   /** Draws changed sections again, near ones first, in the same frame if time allows. */
@@ -96,8 +96,9 @@ export class Stream {
       // Not drawn yet: the first drawing will read the new blocks.
       if (!n || n.state === 'gen' || n.state === 'here') { this.dirty.delete(k); continue }
       const s = k % SECTIONS, t = performance.now(); if (t - start > 9) return
-      const p = this.world.padded(((n.ux % CX) + CX) % CX, n.cz, s); this.dirty.delete(k); if (!p) continue
-      n.version[s]!++; this.onMesh(n.ux, n.cz, s, meshSection(p.blocks, p.tops, s)); this.keep(this.times.edit, performance.now() - t)
+      const p = this.world.padded(((n.ux % CX) + CX) % CX, n.cz, s); if (!p) continue // A neighbour is missing. The mark stays until it is back.
+      this.dirty.delete(k)
+      n.version[s]!++; this.onMesh(n.ux, n.cz, s, meshSection(p.blocks, p.tops, s, p.deep)); this.keep(this.times.edit, performance.now() - t)
     }
   }
 }

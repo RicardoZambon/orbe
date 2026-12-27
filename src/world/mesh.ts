@@ -30,7 +30,7 @@ const glassy = (b: number) => { const m = matOf(b); return m >= 59 && m <= 61 }
 const covers = (other: number, b: number) => opaque(other) || (other !== 0 && matOf(other) === matOf(b) && shapeOf(other) === 0)
 
 /** Turns one section into triangles. Equal faces side by side become one. */
-export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number): SectionMesh {
+export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number, deep?: Uint8Array): SectionMesh {
   const out = new Builder(), wet = new Builder(), mask = new Int32Array(CS * CS), blk = new Uint16Array(CS * CS), base = s * CS
   const light = (i: number) => { const y = Math.floor(i / PP) - 1 + base, t = tops[i % PP]!; return y >= t ? 255 : Math.max(70, 150 - (t - y) * 9) }
   for (let side = 0; side < 6; side++) {
@@ -74,7 +74,7 @@ export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number): S
   for (let y = 0; y < CS; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const at = (y + 1) * PP + (z + 1) * P + x + 1, b = blocks[at]!; if (b === 0) continue
     const shape = shapeOf(b)
-    if (isWater(b)) { water(wet, blocks, at, x, y, z); continue }
+    if (isWater(b)) { water(wet, blocks, at, x, y, z, deep); continue }
     if (shape === 0) continue
     const sky = light(at), kind = kindOf(b), into = kind === 4 ? wet : out, mat = matOf(b), X = x * 16, Y = y * 16, Z = z * 16
     if (shape === Shape.plant) { cross(out, X, Y, Z, layerOf(mat, 0), sky); continue }
@@ -112,9 +112,10 @@ function slope(o: Builder, blocks: Uint16Array, at: number, X: number, Y: number
   if (open(spin(0))) put([[16, 0, 16], [16, 0, 0], [16, 16, 0], [16, 16, 0]], spin(0))
   if (open(spin(1))) put([[0, 0, 0], [0, 0, 16], [0, 16, 0], [0, 16, 0]], spin(1))
 }
-function water(o: Builder, blocks: Uint16Array, at: number, x: number, y: number, z: number) {
+function water(o: Builder, blocks: Uint16Array, at: number, x: number, y: number, z: number, below?: Uint8Array) {
   const above = blocks[at + PP]!, X = x * 16, Y = y * 16, Z = z * 16, topY = isWater(above) ? 16 : 14
-  let deep = 1; for (let k = 1; k < 6 && at - k * PP >= 0; k++) if (isWater(blocks[at - k * PP]!)) deep++; else break
+  let deep = 1, k = 1; while (k < 6 && at - k * PP >= 0 && isWater(blocks[at - k * PP]!)) { deep++; k++ }
+  if (below && at - k * PP < 0) deep = Math.min(6, deep + below[at % PP]!)
   const d = deep * 40
   const L = SLOT[WATER]! * 2
   if (!isWater(above) && !opaque(above)) for (const [i, k] of [[0, 0], [0, 16], [16, 16], [16, 0]] as const) o.v(X + i, Y + topY, Z + k, L, 2, d, 255, 3)

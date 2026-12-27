@@ -71,7 +71,7 @@ onMounted(() => { s.labelRoot = labels.value! }); watchEffect(() => { document.d
         <label v-if="!ui.touch">{{ t('speed') }}<input v-model.number="ui.set.mouse" type="range" min="0.3" max="2.5" step="0.1"></label>
         <div class="row"><button @click="s.exportWorld()">{{ t('exportWorld') }}</button><button @click="pickFile('world')">{{ t('importWorld') }}</button></div>
         <div v-if="waiting" class="warn"><p>{{ t('importSure') }}</p><div class="row"><button class="main" @click="s.importWorld(waiting); waiting = ''">{{ t('replace') }}</button><button @click="waiting = ''">{{ t('cancel') }}</button></div></div>
-        <p v-if="!ui.storeOk" class="warn">{{ t('noStore') }}</p><p class="small">{{ t('sources') }}</p>
+        <p v-if="!ui.storeOk" class="warn">{{ t(ui.storeWhy) }}</p><p class="small">{{ t('sources') }}</p>
       </div>
     </section>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="read">
