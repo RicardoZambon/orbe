@@ -1,8 +1,14 @@
 # Plan
 
-1. Data: fetch public sources, check them, write one prepared file with a mark for every figure.
-2. Engine: state, monthly step, orders, computer players, events, goals, save. Unit tests.
-3. Simulator: 30 years, many seeds. Check sums, ranges and real trends. Tune.
-4. Interface: map, panels, charts, causes, events, first-game guide, two languages, phone size.
-5. Play two different countries for ten years. Check the final file.
-6. Independent review of engine and data. Fix. Publish.
+Each step ends with something playable.
+
+1. Real data in a small package: elevation, climate, lakes, rivers, names.
+2. Terrain of the Earth that you can fly over.
+3. Placing blocks, undo, saving.
+4. Tools: line, floor, wall, box, copy, paste, turn, mirror, picker.
+5. Kits, first lesson, import and export.
+6. Globe, search, touch, weather, light.
+7. Play the final file in at least four places. Measure speed.
+8. Independent review. Fix. Publish.
+
+Not in the first version: a calm mode with materials to collect.

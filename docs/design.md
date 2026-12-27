@@ -1,63 +1,46 @@
 # Orbe: design
 
-## The reading
+## The idea
 
-The request was "a game that replicates the current world". It gave no more detail.
-My reading: you pick a real country and lead it for 10, 20 or 30 years. Every other country acts on its own, by the same rules.
-Orbe is a simplified model. It is not a forecast, and the game says so.
+Orbe is the planet Earth in blocks. You land anywhere, walk, fly and build. The coasts, mountains, oceans, rivers and climates are real. Everything smaller than the data is invented from a fixed seed.
 
-## One idea
+There is no combat and no score. The reasons to play are building and travel.
 
-**Every number can explain itself.** Each important value is stored as a sum of named causes. The game shows the same sum that the engine used. The explanation is never written by hand, so it cannot be wrong.
+## The world
 
-## Time
+- The world is 16,384 blocks around and 12,012 blocks from pole to pole. One block is about 2.4 km at the equator.
+- The map uses the Miller projection. It keeps coasts close to their known shapes in the middle latitudes, and it includes both poles.
+- The east and west edges join. The poles end in a wall of ice.
+- Heights are exaggerated. The sea is at level 62. Everest is about 140 blocks above it.
+- Elevation, climate zones, lakes, rivers and names come from open data. See [data.md](data.md).
+- Hills, trees, plants, caves of light and shade and the exact shore line are invented. The same place always gives the same blocks.
 
-One turn is one month. The game runs in real time with pause and three speeds. A decision has a price now and an effect later.
+## Building
 
-## Systems
+A block is a material and a shape: cube, slab, stairs, slope, pillar, panel. All tools place or remove, and all can be undone:
 
-| System | What it holds | What it pushes |
-|---|---|---|
-| Economy and budget | Output, jobs, prices, tax, eight spending lines, debt | Income, support, all public action |
-| Energy | Fossil use and output, clean power, one world fuel price | Prices, trade balance, emissions |
-| Food | Harvest, imports, one world food price, hunger | Prices, support, deaths |
-| Trade | A matrix of who buys from whom | Growth, relations, exposure to others |
-| Population | Three age groups, births, deaths, migration | Workforce, cost of care |
-| Technology | Productivity, and a world cost of clean power that falls with use | Growth, transition speed |
-| Climate | Warming from total emissions, El Niño cycle, droughts, floods, storms | Harvests, damage, growth |
-| Support | Target made of causes; the value follows slowly | Political capital, survival in power |
-| Relations | One value for each pair, agreements, sanctions, tension | Trade, deals, war |
+- single block, line, floor, wall, hollow box, full box
+- copy, paste, turn and mirror
+- picker
 
-One chain through all of them: warming makes drought more likely. Drought cuts a harvest. World stocks fall and the food price rises. Import-dependent countries pay more. Support falls there. Weak governments cut long-term spending.
-
-## The player
-
-- **Budget.** Move tax and spending. The change arrives over months.
-- **Programmes.** Large one-time choices with a price, a build time and a lasting effect.
-- **Diplomacy.** Trade agreements, energy partnerships, food aid, talks, sanctions.
-- **Answers to events.** Events start from the state of the world: a drought, a slump, an offer from another country. Each answer has a cost.
-
-Money is not the only limit. **Political capital** grows with support and pays for programmes and diplomacy.
-
-## Winning and losing
-
-The player picks one goal at the start: prosperity, clean energy, influence, or ending hunger. Targets depend on where the country starts.
-Every four years there is a confidence review, for all countries. A government below 35% support falls. If support stays under 15% for six months, it falls at once.
-War can happen when tension between two countries reaches the top. It has no winner. Both sides lose output, support and trade.
-
-## Fairness
-
-- The same rules and the same actions for all countries. The computer uses the same order functions as the player.
-- Leaders have only a title. No real politician, party or company appears.
-- Borders come from Natural Earth. They are not a political statement.
-- Real wars are not played. Some pairs start tense, with a short neutral basis.
-- Every starting figure is marked as real, derived or estimated, in the data and on the screen.
+**Kits** are step-by-step models. The next pieces appear as pale blocks, and a click on one places it. Each kit belongs to a region. Any building can become a kit, and a kit can be a file.
 
 ## Look
 
-The map is drawn like a nautical chart: pale water, buff land, dark ink, and magenta for everything that the navigator adds. The graduated frame of the chart is the calendar of the game. It fills with magenta as the years pass.
-Map scales use one hue, or two hues that colour-blind people can tell apart. Every scale has a legend and every value is also in text.
+Block building is common, so the look must be its own. Orbe is drawn like painted wood blocks: soft brush strokes, a fine worn edge, and colours that follow the climate. The sun, the haze and the shadows do most of the work. All textures are drawn by code.
 
-## Technology
+The interface keeps the look of a nautical chart: dark ink, pale paper, and magenta for what the player does.
 
-TypeScript, Vue 3, Vite, Vitest. The engine has no import from the interface and uses only its own seeded random generator. The same seed and the same orders give the same world. The build is one HTML file with all data inside.
+## Parts
+
+| Part | Job | Knows about the screen |
+|---|---|---|
+| `src/world` | Data, generation, blocks, edits, tools, kits, meshes, saving | No |
+| `src/render` | Light, water, sky, far land, globe | Yes |
+| `src/ui` | Input, panels, touch, texts | Yes |
+
+- A chunk is 32 by 32 blocks and 256 high. It is stored in sections of 32 blocks. An empty or full section is one number.
+- Workers generate chunks and build meshes. Equal faces are merged.
+- Beyond the chunks, a simple relief of the same Earth reaches to the horizon.
+- Only the changes of the player are saved, in the browser database, with export to a file.
+- The build is one HTML file that also works when opened from disk.
