@@ -34,7 +34,7 @@ Emulated: 1.6 Mbit/s, 150 ms of delay, a processor four times slower, a screen o
 | Globe | 24.6 s | 0.5 s |
 | Menu that answers | 24.6 s | 4.0 to 4.2 s |
 | World ready to land | 24.6 s | 20.6 to 22.1 s |
-| Size on the way | 3.23 MB | 2.40 MB |
+| Size on the way | 3.23 MB | 2.42 MB |
 
 A place chosen early opens by itself when the Earth is complete.
 
@@ -42,6 +42,11 @@ A place chosen early opens by itself when the Earth is complete.
 
 Emulated in the same browser: 360 × 740 points, three pixels for each point, low quality, a processor four times slower. The graphics chip was the one of the laptop, so a real phone can be slower. **A real phone was not tested.**
 
-@@
+| Place | Standing | Flying | Slowest 5% of the frames |
+|---|---|---|---|
+| Savanna near Brasília | 53 fps | 47 fps | 32 to 38 ms |
+| Amazon | 48 fps | not measured | 33 ms |
+
+These numbers are from a quiet computer. With other heavy programs using 90% of the processor, the same test gave 12 to 39 fps. The work of the game itself was then about 3 ms for each frame, without the slower processor.
 
 In the game, **Menu, Measurements** shows the same figures live.
