@@ -40,7 +40,7 @@ export class Session {
   /** Stick of the touch screen. */
   readonly stick = { x: 0, y: 0, up: 0 }; own: Kit[] = []; labels: { el: HTMLElement; x: number; y: number; z: number }[] = []; labelRoot: HTMLElement | null = null
   constructor(readonly canvas: HTMLCanvasElement, readonly earth: Earth, raw: Uint8Array, rivers: [number, number[]][], readonly places: Places) {
-    const cores = navigator.hardwareConcurrency || 4; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), raw, rivers)
+    const cores = navigator.hardwareConcurrency || 4; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), raw, rivers, earth)
     this.view = new View(canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.world.onEdit = k => this.unsaved.add(k)
   }
   async open() {
@@ -90,6 +90,12 @@ export class Session {
     for (let j = -r; j <= r; j += 6) for (let i = -r; i <= r; i += 6) { let lo = 999, hi = 0, bad = 0; for (let b = -size; b <= size; b += 3) for (let a = -size; a <= size; a += 3) { this.earth.column(Math.floor(X + i + a), Math.floor(Z + j + b), this.col); lo = Math.min(lo, this.col.y); hi = Math.max(hi, this.col.y); if (this.col.w) bad += 3; bad += this.col.tree } const v = (hi - lo) * 6 + bad + Math.hypot(i, j) * 0.02; if (v < best) { best = v; out = [latOf(Z + j), lonOf(X + i)] } }
     return out
   }
+  /** A place just south of the nearest water. */
+  private shore(lat: number, lon: number): [number, number] {
+    const X = Math.floor(xOf(lon)), Z = Math.floor(zOf(lat)); let best = 1e9, x = X, z = Z
+    for (let j = -80; j <= 80; j += 2) for (let i = -80; i <= 80; i += 2) { const d = Math.hypot(i, j); if (d >= best) continue; this.earth.column(X + i, Z + j, this.col); if (this.col.w) { best = d; x = X + i; z = Z + j } }
+    return [latOf(z + 13), lonOf(x)]
+  }
   play() { ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
   lock() { if (touch || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
   private noLock() { if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
@@ -100,7 +106,7 @@ export class Session {
   kit(id: string): Kit | undefined { return KITS.find(k => k.id === id) ?? this.own.find(k => k.id === id) }
   private listKits() { ui.kits = this.own.map(k => ({ id: k.id, name: { ...k.name }, n: allCells(k).length, s: k.steps.length })) }
   chooseKit(id: string) { const k = this.kit(id); if (!k) return; this.dropBuilding(); this.cancel(); this.placing = k; ui.kitting = true; this.play() }
-  visit(id: string) { const k = this.kit(id); if (!k || k.lat === undefined) return; const [a, b] = id === 'stilts' || id === 'bridge' || id === 'torii' ? [k.lat, k.lon!] : this.flat(k.lat, k.lon!, 60); this.land(a, b, { up: 16 }); this.dropBuilding(); this.placing = k; ui.kitting = true }
+  visit(id: string) { const k = this.kit(id); if (!k || k.lat === undefined) return; const [a, b] = id === 'stilts' || id === 'bridge' || id === 'torii' ? this.shore(k.lat, k.lon!) : this.flat(k.lat, k.lon!, 60); this.land(a, b, { up: 16 }); this.dropBuilding(); this.placing = k; ui.kitting = true }
   saveKit(name: string) { if (!this.clip) return; const k = kitOf(this.clip, `own${Date.now()}`, name.trim().slice(0, 60) || t('myKit')); this.own.push(k); this.listKits(); this.note('kitSaved'); ui.asking = ''; void this.save(); if (ui.panel === '') this.lock() }
   exportKit(id: string) { const k = this.kit(id); if (k) this.download(writeKit(k), `${k.name[ui.set.lang].normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase() || 'kit'}.orbe.json`) }
   importKit(text: string) { const k = readKit(text, `own${Date.now()}`); if (!k) { this.note('kitBad'); return } this.own.push(k); this.listKits(); this.note('kitSaved'); void this.save() }

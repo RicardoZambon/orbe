@@ -17,6 +17,7 @@ async function start() {
   if (!document.createElement('canvas').getContext('webgl2')) { boot(t('noGl')); return }
   const raw = await gunzip(Uint8Array.from(atob(data.slice(data.indexOf(',') + 1)), c => c.charCodeAt(0))), rivers = places.rivers as [number, number[]][], earth = new Earth(raw, rivers)
   const s = new Session(canvas, earth, raw, rivers, new Places(places.places as Place[])); await s.open(); root.replaceChildren(); createApp(App, { s, picture: paintEarth(earth) }).mount(root)
-  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { orbe: s })
+  // For tests and curious players in the browser console.
+  Object.assign(window, { orbe: s })
 }
 start().catch(e => { console.error(e); boot(String(e)) })

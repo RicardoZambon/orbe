@@ -4,7 +4,8 @@ import { H, W } from '../world/geo.ts'
 import type { SectionMesh } from '../world/mesh.ts'
 import { meshSection } from '../world/mesh.ts'
 import type { World } from '../world/store.ts'
-import type { Answer, Job } from '../world/worker.ts'
+import type { Answer, Job } from '../world/jobs.ts'
+import { runner } from '../world/jobs.ts'
 import EarthWorker from '../world/worker.ts?worker&inline'
 
 const CX = W / 32, CZ = H / 32
@@ -21,20 +22,25 @@ export class Stream {
   onFar: (key: string, t: FarTile, m: SectionMesh | null) => void = () => {}
   onReady: () => void = () => {}
   readonly times = { gen: [] as number[], mesh: [] as number[], far: [] as number[], edit: [] as number[] }
-  private readonly pool: { w: Worker; busy: number }[] = []; private readonly waits = new Map<number, (a: Answer) => void>(); private id = 0; private started = 0
+  private pool: { post: (j: Job, move: ArrayBufferLike[]) => void; busy: number }[] = []; /** True when the page does the work itself. */ alone = false; private readonly waits = new Map<number, (a: Answer) => void>(); private id = 0; private started = 0
   private ring: [number, number, number][] = []; private ringR = 0; private readonly dirty = new Set<number>()
   uc = 0; uz = 0
-  constructor(readonly world: World, count: number, data: Uint8Array, rivers: [number, number[]][]) {
+  constructor(readonly world: World, count: number, data: Uint8Array, rivers: [number, number[]][], earth: Earth) {
+    const hear = (slot: { busy: number }, a: Answer) => { slot.busy--; const f = this.waits.get(a.id); this.waits.delete(a.id); f?.(a); this.pump() }
+    const local = () => { this.alone = true; this.started = 1; const run = runner(earth), slot = { post: (j: Job) => { setTimeout(() => hear(slot, run(j).answer)) }, busy: 1 }; this.pool = [slot]; this.onReady() }
     for (let i = 0; i < count; i++) {
-      const w = new EarthWorker(), slot = { w, busy: 1 }; this.pool.push(slot)
-      w.onmessage = (e: MessageEvent<Answer>) => { slot.busy--; const f = this.waits.get(e.data.id); this.waits.delete(e.data.id); f?.(e.data); this.pump() }
-      w.onerror = e => { slot.busy--; console.error('worker', e.message) }
+      let w: Worker; try { w = new EarthWorker() } catch { break }
+      const slot = { post: (j: Job, move: ArrayBufferLike[]) => w.postMessage(j, move as Transferable[]), busy: 1 }; this.pool.push(slot)
+      w.onmessage = (e: MessageEvent<Answer>) => hear(slot, e.data)
+      // A worker that cannot start leaves the pool. One that fails later is reported.
+      w.onerror = e => { console.error('worker', e.message); if (!this.started) { this.pool = this.pool.filter(p => p !== slot); if (!this.pool.length) local() } }
       this.waits.set(++this.id, () => { if (++this.started === 1) this.onReady() }); w.postMessage({ id: this.id, kind: 'earth', data, rivers } satisfies Job)
     }
+    if (!this.pool.length) local()
     world.onDirty = (cx, cz, s) => this.dirty.add(chunkKey(cx, cz) * SECTIONS + s)
   }
   private send(job: Without<Job>, then: (a: Answer) => void, move: ArrayBufferLike[] = []): void {
-    const slot = this.pool.reduce((a, b) => b.busy < a.busy ? b : a); slot.busy++; this.waits.set(++this.id, then); slot.w.postMessage({ ...job, id: this.id }, move as Transferable[])
+    const slot = this.pool.reduce((a, b) => b.busy < a.busy ? b : a); slot.busy++; this.waits.set(++this.id, then); slot.post({ ...job, id: this.id }, move)
   }
   private keep(list: number[], v: number) { list.push(v); if (list.length > 200) list.shift() }
   get pending() { return this.waits.size }
