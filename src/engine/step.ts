@@ -213,7 +213,7 @@ function people(w: World) {
   const mean = world / heads * 1000 / BASE_HEAD
   for (let i = 0; i < N; i++) {
     const c = w.c[i]!, b = BASE[i]!, gain = Math.log(perHead(c) / b.perHead / mean)
-    raw[i] = (b.migration * (0.25 + 0.75 * Math.exp(-w.m / 48)) + 0.4 * gain + 0.25 * lv(c, 'doors') - (atWar(w, i) ? 1.2 : 0) - 0.03 * Math.max(0, c.hunger - b.hunger)) / 100 * pop(c)
+    raw[i] = (b.migration * (0.15 + 0.85 * Math.exp(-w.m / 48)) + 0.4 * gain + 0.25 * lv(c, 'doors') - (atWar(w, i) ? 1.2 : 0) - 0.03 * Math.max(0, c.hunger - b.hunger)) / 100 * pop(c)
     if (raw[i]! > 0) into += raw[i]!; else out -= raw[i]!
   }
   const mid = (into + out) / 2 // people who leave and people who arrive must be the same number

@@ -1,4 +1,4 @@
-// Plays every goal with simple automatic players, to see whether targets are fair. Usage: npx tsx src/sim/goals.ts [years] [seeds]
+// Plays every goal with simple automatic players, to see whether targets are fair. Usage: npx tsx src/sim/goals.ts [years] [seeds] [goal]
 import { EVENTS, GOALS, INDEX, N, act, canDo, canStart, gdp, newGame, progress, reply, setBudget, start, tick, valueOf, advice, type GoalId, type World } from '../engine/index.ts'
 
 const years = +(process.argv[2] ?? 20), seeds = +(process.argv[3] ?? 2)
@@ -29,7 +29,7 @@ function play(id: string, goal: GoalId, seed: number, style: Style): World {
   return w
 }
 const t0 = Date.now(), tally: Record<string, [number, number]> = {}
-for (const goal of GOALS) for (const id of LIST) {
+for (const goal of GOALS.filter(g => !process.argv[4] || g === process.argv[4])) for (const id of LIST) {
   const cell = (['idle', 'plain', 'focus'] as Style[]).map(style => {
     let s = ''
     for (let k = 0; k < seeds; k++) {

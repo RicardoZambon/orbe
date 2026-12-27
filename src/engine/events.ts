@@ -27,8 +27,8 @@ export const EVENTS: Record<string, EventDef> = Object.fromEntries(([
     opt('wait', 0, 0, c => mood(c, 'noHelp', -7)),
   ] },
   { id: 'foodPrices', tone: -1, options: [
-    opt('foodVouchers', 0.4, 2, c => { mood(c, 'help', 7); c.hunger *= 0.95 }),
-    opt('exportBan', 0, 5, (c, _p, w, i) => { mood(c, 'help', 5); c.push -= 0.004; for (const k in w.ties) { const [a, b] = k.split('_').map(Number); if (a === i || b === i) w.ties[k]!.goodwill -= 2 } }),
+    opt('foodVouchers', 0.4, 2, c => { mood(c, 'help', 5); c.hunger *= 0.95 }),
+    opt('exportBan', 0, 5, (c, _p, w, i) => { mood(c, 'help', 3); c.push -= 0.004; for (const k in w.ties) { const [a, b] = k.split('_').map(Number); if (a === i || b === i) w.ties[k]!.goodwill -= 2 } }),
     opt('wait', 0, 0, c => mood(c, 'noHelp', -3)),
   ] },
   { id: 'fuelPrices', tone: -1, options: [

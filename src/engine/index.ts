@@ -35,19 +35,20 @@ export function targets(w: World, i: number, goal: GoalId, years: number): GoalP
   if (goal === 'prosperity') {
     // Half of the recent speed, a fixed part, and more for countries with more distance to cover.
     const f = INFO[i]!.f, trend = clamp(f.growth! - f.popGrowth!, -1, 6), room = Math.max(0, Math.log(65000 / b.perHead))
-    const rate = 0.85 + 0.45 * trend + 0.45 * room
+    const rate = 0.65 + 0.27 * trend + 0.3 * room
     return [part('perHead', b.perHead, b.perHead * Math.pow(1 + rate / 100, years)), part('unemployment', b.unemployment, Math.max(6, b.unemployment * 0.9), true)]
   }
   if (goal === 'clean') {
     const s = c.clean / energyUse(c) * 100, reach = 1 - Math.exp(-years / 17)
-    return [part('cleanShare', s, s + (96 - s) * reach * 0.62), part('co2', emissions(c, i), emissions(c, i) * (1 - 0.42 * reach * (b.perHead > 12000 ? 1.25 : 0.2)), true)]
+    return [part('cleanShare', s, s + (96 - s) * reach * 0.7), part('co2', emissions(c, i), emissions(c, i) * (1 - 0.48 * reach * (b.perHead > 12000 ? 1.25 : 0.2)), true)]
   }
   if (goal === 'influence') {
     const now = sumOf(w.why[i]!.influence)
-    return [part('influence', now, now + 13 + 7 * years / 10), part('support', 50, 45)]
+    return [part('influence', now, now + 9 + 6.5 * years / 10), part('support', 50, 40)]
   }
-  const world = worldNow(w).hunger
-  return [part('hunger', b.hunger, b.hunger <= 4 ? Math.max(2.5, b.hunger) : Math.max(2.5, b.hunger * Math.pow(0.945, years)), true), part('worldHunger', world, world * Math.pow(0.972, years), true)]
+  // The world part asks more of large economies. A country without hunger must also share.
+  const world = worldNow(w), size = b.gdp / world.gdp, worldGoal = part('worldHunger', world.hunger, world.hunger * Math.pow(0.985 - Math.min(0.009, size * 0.12), years), true)
+  return b.hunger > 4 ? [part('hunger', b.hunger, Math.max(2.5, b.hunger * Math.pow(0.963, years)), true), worldGoal] : [part('aid', 0, 0.12 * years), worldGoal]
 }
 export function goalValue(w: World, i: number, key: string): number {
   const c = w.c[i]!
@@ -59,6 +60,7 @@ export function goalValue(w: World, i: number, key: string): number {
     case 'influence': return sumOf(w.why[i]!.influence)
     case 'support': return c.support
     case 'hunger': return c.hunger
+    case 'aid': return c.aidGiven / gdp(c) * 100
     default: return worldNow(w).hunger
   }
 }
@@ -70,6 +72,7 @@ export function newGame(seed: number, me: { i: number; goal: GoalId; years: numb
   const w = newWorld(seed)
   // Look one month ahead in a copy, so that every value has its causes before the first turn.
   const peek = structuredClone(w); advance(peek); w.why = peek.why
+  if (me) w.c[me.i]!.since = 0
   if (me) w.player = { i: me.i, goal: me.goal, years: me.years, target: targets(w, me.i, me.goal, me.years), pending: [], result: '', endM: me.years * 12, seen: {} }
   record(w)
   return w
