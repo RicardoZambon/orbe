@@ -60,12 +60,14 @@ vec2 uvOf() {
   if (vSide > 3.5 && vSide < 5.5) return vec2(vLocal.x, -vLocal.y);
   return vLocal.xz;
 }
+/** Highlights of the lamps, for water and glass. */
+vec3 shine(vec3 r, float sharp) { vec3 c = vec3(0.0); for (int i = 0; i < uLamps; i++) { vec3 d = uLamp[i].xyz - vRel; float q = dot(d, d); c += vec3(1.0, 0.62, 0.28) * pow(max(dot(r, d / sqrt(q + 0.01)), 0.0), sharp) * uLamp[i].w / (1.0 + q * 0.01); } return c; }
 float h21(vec3 p) { p = fract(p * vec3(0.1031, 0.1137, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 `
 export const BLOCK_FRAG = /* glsl */`
 precision highp float; precision highp sampler2DArray;
 in vec3 vRel, vLocal, vShadow; flat in vec3 vNormal; flat in float vLayer, vSide, vKind; in vec2 vLight; in float vDeep; flat in vec3 vCell;
-uniform sampler2DArray tBlocks; out vec4 color;
+uniform sampler2DArray tBlocks; out vec4 color; uniform sampler2D tSeason; uniform vec2 uYear; uniform float uReact[96];
 #ifdef FAR
 uniform sampler2D tMask; uniform vec2 uCentre; uniform float uLevel;
 float maskAt(vec2 w) { return texture(tMask, (floor(w) + 0.5) / 64.0).r; }
@@ -74,6 +76,26 @@ bool covered(vec2 w) { vec2 off = abs(w - uCentre); const float e = 0.008; retur
 #endif
 ${COMMON}
 ${LIGHTING}
+/** Colour of the season. uYear is the winter and the autumn of the northern half, or 0 when seasons are off. */
+vec3 season(vec3 a, vec3 cell, float open) {
+  int what = int(uReact[int(vLayer + 0.5) / 2] + 0.5); if (what == 0) return a;
+  vec3 w = vCell + vLocal; vec4 s = texture(tSeason, w.xz / vec2(16384.0, 12032.0)); float side = s.a * 2.0 - 1.0, r = h21(cell) - 0.5, winter = uYear.x * side, fall = uYear.y * side, l = dot(a, vec3(0.3, 0.55, 0.15));
+  if (what == 2 || what > 5) {
+    vec3 green = what == 2 ? a : l * vec3(0.72, 1.02, 0.4); if (what == 7) a = mix(a, green, s.g); if (what == 6) a = mix(a, green, s.g * (1.0 - smoothstep(0.45, 0.8, -fall)));
+    float big = h21(floor(w / 7.0) + 3.0); vec3 warm = mix(vec3(1.9, 0.85, 0.22), vec3(1.75, 1.35, 0.25), big) * (l * 0.95 + 0.03);
+    a = mix(a, warm, s.g * smoothstep(0.5, 0.86, fall + r * 0.3)); a = mix(a, l * vec3(1.12, 0.95, 0.75) * 0.8, s.g * smoothstep(0.35, 0.75, winter + r * 0.2) * 0.85); a = mix(a, a * vec3(1.12, 1.16, 0.86), s.g * smoothstep(0.6, 0.95, -fall) * float(what == 2));
+  } else if (what == 3 || what == 4) {
+    float d = s.b * 2.0 - 1.0, dry = abs(d) * smoothstep(-0.1, 0.75, (d < 0.0 ? winter : -winter) + r * 0.15), wet = d < 0.0 ? -d * smoothstep(0.0, 0.8, -winter + r * 0.15) : 0.0;
+    a = mix(a, l * vec3(1.42, 1.12, 0.62), dry * 0.75); a = mix(a, l * vec3(0.72, 1.16, 0.42), wet * 0.6); a = mix(a, l * vec3(1.2, 1.02, 0.7), s.g * smoothstep(0.1, 0.7, winter) * 0.55);
+  }
+  // Snow lies on what is open to the sky. Higher land has it longer.
+  if (s.r > 0.03) {
+    float k = s.r + clamp((w.y - 72.0) / 130.0, 0.0, 0.4), snow = smoothstep(0.0, 0.16, winter - (1.0 - k * 1.25) + r * 0.12) * open;
+    if (what > 3 && what < 6 && snow > 0.55) discard;
+    float top = vNormal.y > 0.3 ? 1.0 : vNormal.y > -0.1 && what > 1 ? smoothstep(0.7, 0.8, fract(w.y - 0.001) + r * 0.3) * 0.9 : 0.0; a = mix(a, vec3(0.8, 0.86, 0.93) * (0.86 + l * 0.35), snow * top);
+  }
+  return a;
+}
 void main() {
 #ifdef FAR
   if (covered((vCell.xz + vLocal.xz - vNormal.xz * 0.5) / 32.0)) discard;
@@ -83,7 +105,7 @@ void main() {
   if (vSide > 9.5 && vSide < 10.5 && t.a < mix(0.5, 0.22, min(1.0, dist / 60.0))) discard;
   vec3 cell = mod(floor(vLocal - vNormal * 0.5) + vCell, 512.0);
   float tone = (h21(cell) - 0.5) * 0.075 + (h21(floor(cell / 5.0) + 7.0) - 0.5) * 0.05;
-  vec3 a = t.rgb * (1.0 + tone);
+  vec3 a = season(t.rgb * (1.0 + tone), cell, smoothstep(0.8, 0.95, vLight.y));
   float ao = mix(0.38, 1.0, vLight.x * vLight.x);
 #ifdef FAR
   float shadow = 1.0;
@@ -117,7 +139,10 @@ void main() {
   if (vKind > 3.5) {
     vec4 t = texture(tBlocks, vec3(uvOf(), vLayer)); vec3 c = t.rgb * light(vNormal, 1.0, vLight.y, shadowAt(vNormal));
     vec3 n = vNormal * sign(dot(vNormal, v)); float f = 0.04 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-    c += skyColor(reflect(-v, n)) * f * vLight.y; color = vec4(finish(haze(c, vRel)), min(1.0, t.a + f)); return;
+    c += skyColor(reflect(-v, n)) * f * vLight.y + shine(reflect(-v, n), 40.0);
+    // At night a window with a lamp behind it glows.
+    vec3 g = light(-n, 1.0, 0.0, 0.0) - uSky * 0.16; float glow = clamp(max(g.r - g.b, 0.0) * uNight, 0.0, 1.0); c += vec3(1.0, 0.66, 0.3) * glow * 0.9;
+    color = vec4(finish(haze(c, vRel)), min(1.0, t.a + f + glow * 0.55)); return;
   }
   // Water: calm squares of colour with small moving waves, sky on flat angles, sun sparks.
   vec2 p = vLocal.xz + mod(vCell.xz, 512.0); vec3 n = vNormal; // Waves smaller than a pixel would make stripes, so they calm down there.
@@ -129,7 +154,7 @@ void main() {
   float f = 0.03 + 0.8 * pow(1.0 - max(dot(n, v), 0.0), 5.0); vec3 r = reflect(-v, n); r.y = abs(r.y);
   c = mix(c, skyColor(r), f);
   c += uSunCol * pow(max(dot(r, uLight), 0.0), 260.0) * 3.0 * sh;
-  c += light(vec3(0, 1, 0), 0.0, 0.0, 0.0) * 0.12;
+  c += (light(vec3(0, 1, 0), 1.0, 0.0, 0.0) - uSky * 0.16) * body * 1.6 + shine(r, 90.0) * 1.4;
   // A thin bright line where the water is one block deep.
   float foam = vNormal.y > 0.5 && vDeep < 1.5 ? 0.12 * smoothstep(0.45, 0.9, wave(p * 1.6) * 0.5 + 0.5) : 0.0; c += foam * uSky;
   color = vec4(finish(haze(c, vRel)), uWater > 0.5 ? 0.55 : max(mix(0.62, 0.97, deep), f));

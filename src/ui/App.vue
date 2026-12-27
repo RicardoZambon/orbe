@@ -73,7 +73,9 @@ onMounted(() => { s.labelRoot = labels.value! }); watchEffect(() => { document.d
       <dl v-else-if="ui.panel === 'help'" class="scroll keys"><template v-for="[k, v] in HELP" :key="v"><dt>{{ k }}</dt><dd>{{ t(v!) }}</dd></template></dl>
       <div v-else class="scroll form">
         <label>{{ t('hour') }}, {{ ui.time }}<input type="range" min="0" max="23.9" step="0.1" :value="ui.hour" @input="s.setHour(+($event.target as HTMLInputElement).value)"></label>
-        <label>{{ t('season') }}, {{ ui.day }}<input v-model.number="ui.day" type="range" min="1" max="365"></label>
+        <label>{{ t('season') }}, {{ ui.date }}<input v-model.number="ui.day" type="range" min="1" max="365" @input="s.dates()"></label>
+        <div class="pick four"><button v-for="k in (['spring', 'summer', 'autumn', 'winter'] as const)" :key="k" :class="{ on: ui.set.seasons && ui.season === k }" @click="s.setSeason(k)">{{ t(k) }}</button></div><p class="small">{{ t('seasonNote') }}</p>
+        <label class="tick"><input v-model="ui.set.seasons" type="checkbox">{{ t('seasons') }}</label><label class="tick"><input v-model="ui.set.yearRuns" type="checkbox">{{ t('yearRuns') }}</label>
         <label class="tick"><input v-model="ui.set.timeRuns" type="checkbox">{{ t('timeRuns') }}</label><label class="tick"><input v-model="ui.set.weather" type="checkbox">{{ t('weather') }}</label><label class="tick"><input v-model="ui.set.labels" type="checkbox">{{ t('labels') }}</label><label class="tick"><input v-model="ui.set.sound" type="checkbox">{{ t('sound') }}</label><label class="tick"><input v-model="ui.set.measure" type="checkbox">{{ t('measure') }}</label>
         <div class="pick"><span>{{ t('quality') }}</span><button v-for="k in (['low', 'medium', 'high'] as const)" :key="k" :class="{ on: ui.set.quality === k }" @click="s.setQuality(k)">{{ t(k) }}</button></div>
         <div class="pick"><span>{{ t('language') }}</span><button :class="{ on: lang === 'pt' }" @click="ui.set.lang = 'pt'">Português</button><button :class="{ on: lang === 'en' }" @click="ui.set.lang = 'en'">English</button></div>

@@ -16,18 +16,19 @@ import { weatherAt } from '../game/weather.ts'
 import { isGreen, isPlant, isWater, M, material, matOf, Shape, shapeOf, WATER, type Material } from '../world/blocks.ts'
 import { newColumn, type Earth } from '../world/earth.ts'
 import { latOf, lonOf, W, wrapX, xOf, zOf } from '../world/geo.ts'
+import { dayOf, seasonAt, seasonMap, type SeasonName } from '../world/season.ts'
 import { World, type Hit } from '../world/store.ts'
 import { hourFor, localHour, sunAt } from '../world/sun.ts'
 import { say, type Lang } from './text.ts'
 import { Sound } from './sound.ts'
 
 export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help' | 'parts'
-export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; measure: boolean }
+export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; seasons: boolean; yearRuns: boolean; measure: boolean }
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
   panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, asking: '' as '' | 'kitName', kitName: '',
-  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, storeOk: true, storeWhy: 'noStore', started: false,
-  set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, measure: false } as Settings,
+  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, season: 'spring' as SeasonName, date: '', storeOk: true, storeWhy: 'noStore', started: false,
+  set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, seasons: true, yearRuns: false, measure: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
 })
 export const t = (k: string, p?: Record<string, string | number>) => say(ui.set.lang, k, p)
@@ -50,7 +51,7 @@ export class Session {
   /** The data of the Earth is here: the world can be drawn. */
   arrive(earth: Earth, rivers: [number, number[]][]) {
     const cores = navigator.hardwareConcurrency || 4; this.earth = earth; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), rivers, earth)
-    this.view = new View(this.canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.view.setQuality(QUALITY[ui.set.quality]); addEventListener('resize', () => this.view.resize()); requestAnimationFrame(this.loop)
+    this.view = new View(this.canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.view.setClimate(seasonMap((x, z) => earth.climate(x, z))); this.view.setQuality(QUALITY[ui.set.quality]); addEventListener('resize', () => this.view.resize()); requestAnimationFrame(this.loop)
     ui.arrived = 1; ui.waiting = false; const f = this.later; this.later = null; f?.()
   }
   /** Runs now, or as soon as the Earth is here. Only the last wish counts. */
@@ -313,7 +314,10 @@ export class Session {
     ui.flying = p.flying; this.walked += Math.hypot(p.x - x0, p.z - z0)
     if (this.button && !ui.panel && (this.wait -= dt) < 0 && now - this.buttonAt > 260) { this.wait = 0.11; this.act(this.button === 2 ? 'place' : 'remove', true) }
     if (ui.lesson === 0 && this.looked > 500) ui.lesson = 1; if (ui.lesson === 1 && this.walked > 14) { ui.lesson = 2; this.placing = this.kit('house')!; ui.kitting = true }
-    if (ui.set.timeRuns) this.hours += dt / 60
+    if (ui.set.timeRuns) { const was = Math.floor(this.hours / 24); this.hours += dt / 60; if (Math.floor(this.hours / 24) > was) this.days += 1 }
+    if (ui.set.yearRuns && ui.set.seasons) this.days += dt * 365 / 720
+    if (this.days >= 1) { const n = Math.floor(this.days); this.days -= n; ui.day = (ui.day - 1 + n) % 365 + 1 }
+    this.view.year(ui.set.seasons ? ui.day + this.days : null)
     this.stream.update(p.x, p.z); this.ghosts()
     const eye = { x: p.x, y: p.eyeY, z: p.z, yaw: p.yaw, pitch: p.pitch }, under = isWater(this.world.get(Math.floor(p.x), Math.floor(eye.y + 0.1), Math.floor(p.z)))
     this.view.frame(eye, dt, sunAt(p.x, p.z, this.hours % 24, ui.day), this.sky, under); this.moveLabels()
@@ -324,7 +328,7 @@ export class Session {
     const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
     this.watchBuilding(); ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
     this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather && ui.lesson < 0 ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
-    ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
+    this.dates(); ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
     const n = this.places.near(p.x, p.z, this.col.coast < 0.5 ? 'cs' : 'c', 1, 2500)[0], num = (v: number) => Math.abs(v).toFixed(1).replace('.', ui.set.lang === 'pt' ? ',' : '.'); ui.place = n ? n.p[ui.set.lang === 'pt' ? 1 : 2] + (n.p[0] === 'c' && n.km > 12 ? ` (${Math.round(n.km)} km)` : '') : ''
     ui.where = `${num(la)}° ${la < 0 ? 'S' : 'N'}, ${num(lo)}° ${lo < 0 ? (ui.set.lang === 'pt' ? 'O' : 'W') : (ui.set.lang === 'pt' ? 'L' : 'E')}`
     i.frame = avg(f); i.slow = f[Math.floor(f.length * 0.99)] ?? 0; i.gen = avg(s.times.gen); i.mesh = avg(s.times.mesh); i.edit = avg(s.times.edit); i.mem = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576; i.tri = this.view.info.triangles; i.draws = this.view.info.draws; i.chunks = this.world.chunks.size; i.queue = s.pending; let c = 0; for (const e of this.world.edits.values()) c += e.size; i.saved = c
@@ -345,6 +349,9 @@ export class Session {
       l.el.style.display = show ? '' : 'none'; if (show) { used.push([sx, sy]); l.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px)`; l.el.style.opacity = String(Math.min(1, (460 - d) / 120) * Math.min(1, d / 30)) }
     }
   }
+  private days = 0
+  setSeason(s: SeasonName) { ui.set.seasons = true; ui.day = dayOf(s, latOf(this.player.z)); this.days = 0; this.dates() }
+  dates() { ui.season = seasonAt(ui.day, latOf(this.player.z)); ui.date = new Intl.DateTimeFormat(ui.set.lang === 'pt' ? 'pt-BR' : 'en', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2025, 0, ui.day))) }
   setHour(h: number) { this.hours += ((h - localHour(this.player.x, this.hours) + 36) % 24) - 12; ui.hour = h }
   setQuality(q: Settings['quality']) { ui.set.quality = q; this.view.setQuality(QUALITY[q]); this.stream.clear() }
 }

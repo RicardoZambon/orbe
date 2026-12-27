@@ -5,6 +5,7 @@ import { lightOf } from '../world/blocks.ts'
 import { meshSection, type Mesh, type SectionMesh } from '../world/mesh.ts'
 import { noise } from '../world/noise.ts'
 import type { World } from '../world/store.ts'
+import { MH, MW, REACT } from '../world/season.ts'
 import type { Vec } from '../world/sun.ts'
 import { FAR, type FarTile, type Stream } from './stream.ts'
 import { BLOCK_FRAG, BLOCK_VERT, CLOUD_FRAG, CLOUD_VERT, DEPTH_FRAG, DEPTH_VERT, GHOST_FRAG, GHOST_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG } from './shaders.ts'
@@ -35,7 +36,7 @@ export class View {
     this.index = new T.BufferAttribute(idx, 1)
     this.maskTex.wrapS = this.maskTex.wrapT = T.RepeatWrapping; this.maskTex.minFilter = this.maskTex.magFilter = T.NearestFilter; this.maskTex.unpackAlignment = 1
     const v3 = () => ({ value: new T.Vector3() })
-    this.U = { uTime: { value: 0 }, uCurve: { value: 0 }, uNight: { value: 0 }, uWater: { value: 0 }, uRain: { value: 0 }, uSun: v3(), uLight: v3(), uMoon: v3(), uSunCol: v3(), uZenith: v3(), uHorizon: v3(), uGlow: v3(), uSky: v3(), uGround: v3(), uHaze: { value: new T.Vector2(0.0004, 2600) }, uShadowMat: { value: new T.Matrix4() }, uEye: v3(), tShadow: { value: null }, uShadowSize: { value: 2048 }, uLamps: { value: 0 }, uLamp: { value: Array.from({ length: 16 }, () => new T.Vector4()) }, tBlocks: { value: blocks }, tMask: { value: this.maskTex }, uCentre: { value: new T.Vector2() }, uCover: { value: 0 }, uStars: { value: new T.Matrix3() }, uShift: v3(), uFade: { value: 1700 } }
+    this.U = { uTime: { value: 0 }, uCurve: { value: 0 }, uNight: { value: 0 }, uWater: { value: 0 }, uRain: { value: 0 }, uSun: v3(), uLight: v3(), uMoon: v3(), uSunCol: v3(), uZenith: v3(), uHorizon: v3(), uGlow: v3(), uSky: v3(), uGround: v3(), uHaze: { value: new T.Vector2(0.0004, 2600) }, uShadowMat: { value: new T.Matrix4() }, uEye: v3(), tShadow: { value: null }, uShadowSize: { value: 2048 }, uLamps: { value: 0 }, uLamp: { value: Array.from({ length: 16 }, () => new T.Vector4()) }, tBlocks: { value: blocks }, tMask: { value: this.maskTex }, uCentre: { value: new T.Vector2() }, uCover: { value: 0 }, uStars: { value: new T.Matrix3() }, uShift: v3(), uFade: { value: 1700 }, tSeason: { value: null }, uYear: { value: new T.Vector2() }, uReact: { value: Float32Array.from({ length: 96 }, (_, i) => REACT[i] ?? 0) } }
     const make = (v: string, f: string, more: T.ShaderMaterialParameters = {}, extra: Record<string, T.IUniform> = {}) => new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: v, fragmentShader: f, uniforms: { ...this.U, ...extra }, ...more })
     const level = (n: number) => ({ uLevel: { value: n } })
     this.mats = {
@@ -50,6 +51,10 @@ export class View {
     this.ghostMat = tint(0xffa6d6, 0.42); this.ghostHere = tint(0xff2f9f, 0.75)
     stream.onMesh = (ux, cz, s, m) => this.put(ux, cz, s, m); stream.onDrop = k => this.dropChunk(k); stream.onFar = (k, t, m) => this.putFar(k, t, m)
   }
+  /** The climate of the whole Earth, for the colours of the seasons. */
+  setClimate(map: Uint8Array<ArrayBuffer>) { const x = new T.DataTexture(map, MW, MH, T.RGBAFormat); x.wrapS = T.RepeatWrapping; x.minFilter = x.magFilter = T.LinearFilter; x.needsUpdate = true; this.U.tSeason!.value = x }
+  /** The day of the year, or null when the seasons are turned off. */
+  year(day: number | null) { const a = ((day ?? 0) - 15) / 365 * 2 * Math.PI; (this.U.uYear!.value as T.Vector2).set(day === null ? 0 : Math.cos(a), day === null ? 0 : -Math.sin(a)) }
   setQuality(q: Quality) {
     this.quality = q; this.stream.radius = q.radius; this.stream.farRange = [Math.min(768, q.far), q.far]; this.shadow?.dispose(); this.shadow = null
     if (q.shadow) { const d = new T.DepthTexture(q.shadow, q.shadow, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; this.shadow = new T.WebGLRenderTarget(q.shadow, q.shadow, { depthTexture: d, stencilBuffer: false }) }

@@ -76,7 +76,8 @@ export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number, de
     const shape = shapeOf(b)
     if (isWater(b)) { water(wet, blocks, at, x, y, z, deep); continue }
     if (shape === 0) continue
-    const sky = light(at), kind = kindOf(b), into = kind === 4 ? wet : out, mat = matOf(b), X = x * 16, Y = y * 16, Z = z * 16
+    // A roof block covers its own place. Its light is the one of the air above it.
+    const sky = shape === Shape.plant ? light(at) : Math.max(light(at), light(at + PP)), kind = kindOf(b), into = kind === 4 ? wet : out, mat = matOf(b), X = x * 16, Y = y * 16, Z = z * 16
     if (shape === Shape.plant) { cross(out, X, Y, Z, layerOf(mat, 0), sky); continue }
     // Blocks around make the shape a little darker near walls and floors.
     let near = 0; for (let k = 0; k < 6; k++) if (opaque(blocks[at + STEP[FACE[k]![0]]! * FACE[k]![3]]!)) near++
