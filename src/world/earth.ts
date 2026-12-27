@@ -1,32 +1,22 @@
 import { GH, GW, H, SEA, W, latOf, wrapX, xOf, zOf } from './geo.ts'
 import { hash, noise } from './noise.ts'
 import { M } from './blocks.ts'
+import type { Grid } from './pack.ts'
 
 /** One column of the world. `y` is the highest ground block, `w` the highest water block or 0. */
 export type Column = { y: number; w: number; top: number; under: number; rock: number; cls: number; lat: number; snow: boolean; tree: number; kind: Tree; wet: number; coast: number }
 export type Tree = '' | 'jungle' | 'oak' | 'spruce' | 'frosted' | 'palm' | 'acacia' | 'cactus' | 'blossom' | 'birch' | 'araucaria' | 'autumn' | 'shrub' | 'cypress'
 export const newColumn = (): Column => ({ y: 0, w: 0, top: 0, under: 0, rock: 0, cls: 0, lat: 0, snow: false, tree: 0, kind: '', wet: 0, coast: 1 })
 
-export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-}
 type River = [rank: number, line: number[]]
 const smooth = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 const BIN = 64
 
 export class Earth {
-  readonly h = new Int16Array(GW * GH); readonly cls: Uint8Array; readonly mix: Uint8Array; readonly rough: Uint8Array; readonly id = new Uint16Array(GW * GH); readonly levels: number[] = []
+  readonly h: Int16Array; readonly cls: Uint8Array; readonly mix: Uint8Array; readonly rough: Uint8Array; readonly id: Uint16Array; readonly levels: Uint16Array
   private readonly rivers = new Map<number, number[]>()
-  constructor(data: Uint8Array, rivers: River[]) {
-    const n = GW * GH, lo = data.subarray(0, n), hi = data.subarray(n, 2 * n), h = this.h
-    for (let c = 0; c < n; c++) {
-      const x = c % GW, l = x ? h[c - 1]! : 0, u = c >= GW ? h[c - GW]! : 0, d = x && c >= GW ? h[c - GW - 1]! : 0
-      const z = lo[c]! | hi[c]! << 8, v = z & 1 ? -(z + 1) / 2 : z / 2
-      h[c] = Math.max(Math.min(l, u), Math.min(Math.max(l, u), l + u - d)) + v
-      this.id[c] = data[5 * n + c]! | data[6 * n + c]! << 8
-    }
-    this.cls = data.slice(2 * n, 3 * n); this.mix = data.slice(3 * n, 4 * n); this.rough = data.slice(4 * n, 5 * n)
-    const t = data.subarray(7 * n), k = t[0]! | t[1]! << 8; for (let i = 0; i < k; i++) this.levels.push(t[2 + i * 2]! | t[3 + i * 2]! << 8)
+  constructor(readonly grid: Grid, rivers: River[]) {
+    this.h = grid.h; this.cls = grid.cls; this.mix = grid.mix; this.rough = grid.rough; this.id = grid.id; this.levels = grid.levels
     for (const [rank, line] of rivers) {
       const wide = rank < 3 ? 2.1 : rank < 6 ? 1.5 : 1.05
       let a = line[0]!, b = line[1]!

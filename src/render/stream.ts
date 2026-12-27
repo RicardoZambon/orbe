@@ -25,7 +25,7 @@ export class Stream {
   private pool: { post: (j: Job, move: ArrayBufferLike[]) => void; busy: number }[] = []; /** True when the page does the work itself. */ alone = false; private readonly waits = new Map<number, (a: Answer) => void>(); private id = 0; private started = 0
   private ring: [number, number, number][] = []; private ringR = 0; private readonly dirty = new Set<number>()
   uc = 0; uz = 0
-  constructor(readonly world: World, count: number, data: Uint8Array, rivers: [number, number[]][], earth: Earth) {
+  constructor(readonly world: World, count: number, rivers: [number, number[]][], earth: Earth) {
     const hear = (slot: { busy: number }, a: Answer) => { slot.busy--; const f = this.waits.get(a.id); this.waits.delete(a.id); f?.(a); this.pump() }
     const local = () => { this.alone = true; this.started = 1; const run = runner(earth), slot = { post: (j: Job) => { setTimeout(() => hear(slot, run(j).answer)) }, busy: 1 }; this.pool = [slot]; this.onReady() }
     for (let i = 0; i < count; i++) {
@@ -34,7 +34,7 @@ export class Stream {
       w.onmessage = (e: MessageEvent<Answer>) => hear(slot, e.data)
       // A worker that cannot start leaves the pool. One that fails later is reported.
       w.onerror = e => { console.error('worker', e.message); if (!this.started) { this.pool = this.pool.filter(p => p !== slot); if (!this.pool.length) local() } }
-      this.waits.set(++this.id, () => { if (++this.started === 1) this.onReady() }); w.postMessage({ id: this.id, kind: 'earth', data, rivers } satisfies Job)
+      this.waits.set(++this.id, () => { if (++this.started === 1) this.onReady() }); w.postMessage({ id: this.id, kind: 'earth', grid: earth.grid, rivers } satisfies Job)
     }
     if (!this.pool.length) local()
     world.onDirty = (cx, cz, s) => this.dirty.add(chunkKey(cx, cz) * SECTIONS + s)

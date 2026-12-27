@@ -1,10 +1,13 @@
 // Turns the raw sources into two small files: src/data/earth.bin (grids) and src/data/places.json (names, rivers).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { gzipSync, inflateSync } from 'node:zlib'
+import { inflateSync } from 'node:zlib'
 import { fromArrayBuffer } from 'geotiff'
 // @ts-expect-error no types
 import { File as H5 } from 'jsfive'
+import { earthPixels } from '../src/ui/paint.ts'
 import { GH, GW, blocksOf } from '../src/world/geo.ts'
+import { encode, type Grid } from '../src/world/pack.ts'
+import { png as writePng } from './png.ts'
 const DIR = 'data/raw/earth/', N = GW * GH
 const buf = (f: string) => { const b = readFileSync(DIR + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer }
 const json = (f: string) => JSON.parse(readFileSync(`${DIR}ne_50m_${f}.json`, 'utf8')).features as { properties: Record<string, any>; geometry: { type: string; coordinates: any } }[]
@@ -91,19 +94,12 @@ for (let y = 0; y < GH; y++) {
 for (let pass = 0; pass < 6; pass++) { const was = cls.slice(); for (let c = 0; c < N; c++) if (!was[c]) { const x = c % GW, y = (c / GW) | 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = was[at(x + i!, y + j!)]!; if (v) { cls[c] = v; break } } } }
 for (let c = 0; c < N; c++) if (!cls[c]) { const l = Math.abs(90 - Math.floor(c / GW) / 10); if (land[c]! > 0.3) cls[c] = l > 75 ? 30 : l > 65 ? 29 : l > 50 ? 27 : l > 35 ? 15 : l > 23 ? 14 : 1 }
 
-// --- Pack: each plane is stored as the difference to a guess from its neighbours ---
-const planes: Uint8Array[] = []
-const lo = new Uint8Array(N), hi = new Uint8Array(N), mix = new Uint8Array(N), idl = new Uint8Array(N), idh = new Uint8Array(N)
-for (let c = 0; c < N; c++) {
-  const x = c % GW, y = (c / GW) | 0, l = x ? hq[c - 1]! : 0, u = y ? hq[c - GW]! : 0, d = x && y ? hq[c - GW - 1]! : 0
-  const guess = Math.max(Math.min(l, u), Math.min(Math.max(l, u), l + u - d)), v = hq[c]! - guess, z = v < 0 ? -2 * v - 1 : 2 * v
-  lo[c] = z & 255; hi[c] = z >> 8; mix[c] = Math.round(land[c]! * 15) | Math.round(lake[c]! * 15) << 4; idl[c] = lakeId[c]! & 255; idh[c] = lakeId[c]! >> 8
-}
-planes.push(lo, hi, cls, mix, rough, idl, idh)
+// --- Pack ---
+const mix = new Uint8Array(N); for (let c = 0; c < N; c++) mix[c] = Math.round(land[c]! * 15) | Math.round(lake[c]! * 15) << 4
 mkdirSync('src/data', { recursive: true })
-const head = Buffer.alloc(2 + levels.length * 2); head.writeUInt16LE(levels.length, 0); levels.forEach((v, n) => head.writeUInt16LE(v, 2 + n * 2))
-for (const [n, p] of planes.entries()) console.log(['lo', 'hi', 'climate', 'land+lake', 'rough', 'id', 'id2'][n], (gzipSync(p, { level: 9 }).length / 1e6).toFixed(2), 'MB')
-const all = gzipSync(Buffer.concat([...planes, head]), { level: 9 }); writeFileSync('src/data/earth.bin', all)
+const grid: Grid = { h: hq, cls, mix, rough, id: lakeId, levels: Uint16Array.from(levels) }, all = encode(grid); writeFileSync('src/data/earth.bin', all)
+// A small picture of the globe for the first second, while the data still arrives.
+writeFileSync('src/data/globe.png', writePng(earthPixels(grid, 6)))
 
 // --- Names ---
 const BR: Record<string, string> = { Moscovo: 'Moscou', 'Nova Iorque': 'Nova York', Amesterdão: 'Amsterdã', Copenhaga: 'Copenhague', Bagdade: 'Bagdá', Teerão: 'Teerã', Helsínquia: 'Helsinque', Singapura: 'Singapura', Banguecoque: 'Bangkok', Adis: 'Adis', Bucareste: 'Bucareste', Belgrado: 'Belgrado', Nairóbi: 'Nairóbi', Hanói: 'Hanói', Riade: 'Riad', Doa: 'Doha', Antananarivo: 'Antananarivo', Iaundé: 'Iaundé', Joanesburgo: 'Joanesburgo', Praga: 'Praga', Bona: 'Bonn', Islamabade: 'Islamabad', Daca: 'Daca', 'Golfo Pérsico': 'Golfo Pérsico', Hamburgo: 'Hamburgo', Carachi: 'Karachi', Oslo: 'Oslo', Telavive: 'Tel Aviv', Caxemira: 'Caxemira', Dubai: 'Dubai', Estugarda: 'Stuttgart', Francoforte: 'Frankfurt', Zagrebe: 'Zagreb', Vílnius: 'Vilnius', Quioto: 'Kyoto', 'Cidade de Ho Chi Minh': 'Ho Chi Minh', 'São Francisco': 'São Francisco', Montreal: 'Montreal', Vancôver: 'Vancouver' }

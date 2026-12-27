@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import { blockTextures } from '../render/textures.ts'
 import { Stream } from '../render/stream.ts'
 import { QUALITY, View } from '../render/view.ts'
@@ -24,7 +24,7 @@ export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help'
 export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; measure: boolean }
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
-  panel: 'map' as Panel, playing: false, ready: 0, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, asking: '' as '' | 'kitName', kitName: '',
+  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, asking: '' as '' | 'kitName', kitName: '',
   place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, storeOk: true, storeWhy: 'noStore', started: false,
   set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, measure: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
@@ -39,21 +39,26 @@ async function onlyPage(): Promise<boolean> {
   return new Promise(ok => { navigator.locks.request('orbe-world', { signal: stop.signal }, () => { clearTimeout(timer); ok(true); return new Promise<void>(() => {}) }).catch(() => ok(false)) })
 }
 export class Session {
-  readonly world = new World(); readonly player = new Player(); readonly history = new History(this.world); readonly stream: Stream; readonly view: View; readonly sound = new Sound()
+  readonly world = new World(); readonly player = new Player(); readonly history = new History(this.world); stream!: Stream; view!: View; earth!: Earth; readonly picture = shallowRef<HTMLCanvasElement | null>(null); private later: (() => void) | null = null; readonly sound = new Sound()
   private readonly keys = new Set<string>(); private readonly unsaved = new Set<number>(); private store: Store | null = null; private hours = 12; private last = performance.now(); private frames: number[] = []; private readonly col = newColumn()
   private anchor: P3 | null = null; private anchorKind: 'place' | 'remove' = 'place'; private extra = 0; private lift = 0; private clip: Model | null = null; private placing: Kit | null = null; private pasteTurn = 0; private pasteFlip = false; private building: Building | null = null
   private ghostKey = ''; private cursor: [number, number] | null = null; private button = 0; private buttonAt = 0; private wait = 0; private looked = 0; private walked = 0; private saveAt = 0; private slowAt = 0; private sky = { cover: 0.25, rain: 0, snow: 0, dust: 0 }; private busy = 0; private again = false; private whole = false; private stroke = false; private made = 0
   /** Stick of the touch screen. */
   readonly stick = { x: 0, y: 0, up: 0 }; own: Kit[] = []; labels: { el: HTMLElement; x: number; y: number; z: number }[] = []; labelRoot: HTMLElement | null = null
-  constructor(readonly canvas: HTMLCanvasElement, readonly earth: Earth, raw: Uint8Array, rivers: [number, number[]][], readonly places: Places) {
-    const cores = navigator.hardwareConcurrency || 4; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), raw, rivers, earth)
-    this.view = new View(canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.world.onEdit = k => this.unsaved.add(k)
+  constructor(readonly canvas: HTMLCanvasElement, readonly places: Places) { this.world.onEdit = k => this.unsaved.add(k) }
+  /** The data of the Earth is here: the world can be drawn. */
+  arrive(earth: Earth, rivers: [number, number[]][]) {
+    const cores = navigator.hardwareConcurrency || 4; this.earth = earth; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), rivers, earth)
+    this.view = new View(this.canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.view.setQuality(QUALITY[ui.set.quality]); addEventListener('resize', () => this.view.resize()); requestAnimationFrame(this.loop)
+    ui.arrived = 1; ui.waiting = false; const f = this.later; this.later = null; f?.()
   }
+  /** Runs now, or as soon as the Earth is here. Only the last wish counts. */
+  private when(f: () => void) { if (this.earth) f(); else { this.later = f; ui.waiting = true } }
   async open() {
     // Only one page may write. A second one shows the world, but does not save.
     const first = await onlyPage()
     try { const s = await Store.open(); this.take(await s.load()); if (first) this.store = s; else { ui.storeOk = false; ui.storeWhy = 'otherPage'; this.note('otherPage') } } catch { ui.storeOk = false }
-    this.view.setQuality(QUALITY[ui.set.quality]); this.listen(); requestAnimationFrame(this.loop)
+    this.listen()
   }
   // --- Saving ---
   private take(s: Saved) {
@@ -92,6 +97,7 @@ export class Session {
   ground(x: number, z: number) { this.earth.column(Math.floor(x), Math.floor(z), this.col); return Math.max(this.col.y, this.col.w) + 1 }
   /** Lands at a place. The local time becomes a good morning, unless `hour` says something else. */
   land(lat: number, lon: number, o: { up?: number; yaw?: number; pitch?: number; hour?: number } = {}) {
+    if (!this.earth) { this.when(() => this.land(lat, lon, o)); return }
     this.stream.clear(); const p = this.player; p.x = xOf(lon); p.z = zOf(lat); p.y = this.ground(p.x, p.z) + (o.up ?? 26); p.yaw = o.yaw ?? 0; p.pitch = o.pitch ?? -0.3; p.vx = p.vy = p.vz = 0; p.flying = true
     this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; this.cancel(); this.play()
   }
@@ -107,11 +113,11 @@ export class Session {
     for (let j = -80; j <= 80; j += 2) for (let i = -80; i <= 80; i += 2) { const d = Math.hypot(i, j); if (d >= best) continue; this.earth.column(X + i, Z + j, this.col); if (this.col.w) { best = d; x = X + i; z = Z + j } }
     return [latOf(z + 13), lonOf(x)]
   }
-  play() { ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
+  play() { if (!this.earth) { this.when(() => this.play()); return } ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
   lock() { if (touch || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
   private noLock() { if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
   show(p: Panel) { ui.panel = ui.panel === p ? '' : p; if (ui.panel) { this.keys.clear(); this.button = 0; document.exitPointerLock?.() } else this.lock() }
-  startLesson() { const [a, b] = this.flat(-34.35, -54.2); this.land(a, b, { up: 14, pitch: -0.35, hour: 9.5 }); ui.lesson = 0; this.looked = this.walked = 0 }
+  startLesson() { if (!this.earth) { this.when(() => this.startLesson()); return } const [a, b] = this.flat(-34.35, -54.2); this.land(a, b, { up: 14, pitch: -0.35, hour: 9.5 }); ui.lesson = 0; this.looked = this.walked = 0 }
 
   // --- Kits ---
   kit(id: string): Kit | undefined { return KITS.find(k => k.id === id) ?? this.own.find(k => k.id === id) }
@@ -217,7 +223,7 @@ export class Session {
   // --- Input ---
   private listen() {
     const c = this.canvas, k = this.keys
-    addEventListener('resize', () => this.view.resize()); addEventListener('blur', () => { k.clear(); this.button = 0 }); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save(true) }); addEventListener('pagehide', () => void this.save(true))
+    addEventListener('blur', () => { k.clear(); this.button = 0 }); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save(true) }); addEventListener('pagehide', () => void this.save(true))
     document.addEventListener('pointerlockchange', () => { ui.locked = document.pointerLockElement === c; this.button = 0; k.clear() }); document.addEventListener('pointerlockerror', () => this.noLock())
     c.addEventListener('contextmenu', e => e.preventDefault())
     addEventListener('wheel', e => { if (ui.panel || !ui.playing) return; this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })

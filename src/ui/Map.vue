@@ -4,7 +4,7 @@ import type { Place } from '../game/places.ts'
 import { latOf, lonOf } from '../world/geo.ts'
 import { Globe } from './globe.ts'
 import { t, ui, type Session } from './session.ts'
-const p = defineProps<{ s: Session; picture: HTMLCanvasElement }>()
+const p = defineProps<{ s: Session; early: HTMLImageElement; lon: number }>()
 const canvas = ref<HTMLCanvasElement>(), names = ref<HTMLElement>(), q = ref(''), at = ref(0), spot = reactive({ on: false, lat: 0, lon: 0, name: '', x: 0, y: 0 }), me = reactive({ x: 0, y: 0, on: false })
 let globe: Globe
 const name = (v: Place) => v[ui.set.lang === 'pt' ? 1 : 2], found = computed(() => p.s.places.search(q.value))
@@ -16,7 +16,7 @@ const go = () => p.s.land(spot.lat, spot.lon), idea = (v: typeof ideas[number]) 
 const enter = () => { const v = found.value[at.value]; if (v) choose(v); else if (spot.on) go() }
 watch(q, () => { at.value = 0 })
 onMounted(() => {
-  globe = new Globe(canvas.value!, p.picture, () => innerWidth > innerHeight ? [0.17, 0] : [0, 0.17]); if (ui.started) { globe.lat = latOf(p.s.player.z); globe.lon = lonOf(p.s.player.x); globe.goTo(globe.lat, globe.lon, 2.6) }
+  globe = new Globe(canvas.value!, p.s.picture.value ?? p.early, () => innerWidth > innerHeight ? [0.17, 0] : [0, 0.17]); watch(p.s.picture, v => { if (v) globe.paint(v) }); if (!ui.started) globe.lonAt(p.lon); if (ui.started) { globe.lat = latOf(p.s.player.z); globe.lon = lonOf(p.s.player.x); globe.goTo(globe.lat, globe.lon, 2.6) }
   globe.onPick = (a, b) => place(a, b); const pool: HTMLElement[] = []; let last = ''
   globe.onFrame = () => {
     const put = (o: { x: number; y: number; on: boolean }, lat: number, lon: number) => { const v = globe.screen(lat, lon); o.on = !!v; if (v) { o.x = v[0]; o.y = v[1] } }
@@ -44,6 +44,7 @@ onBeforeUnmount(() => globe.close())
       </div>
       <button v-if="ui.started" class="main wide" @click="s.play()">{{ ui.playing ? t('back') : t('continue') }}</button>
       <button class="wide" :class="{ main: !ui.started }" @click="s.startLesson()">{{ t('lesson') }}<small>{{ t('lessonWhy') }}</small></button>
+      <p v-if="ui.broken" class="warn">{{ t('broken') }}</p><p v-else-if="ui.arrived < 1" class="arrive" role="status">{{ t(ui.waiting ? 'soon' : 'arriving', { n: Math.floor(ui.arrived * 100) }) }}<i :style="{ width: ui.arrived * 100 + '%' }" /></p>
       <h2>{{ t('ideas') }}</h2>
       <div class="ideas"><button v-for="v in ideas" :key="v[1]" @click="idea(v)">{{ ui.set.lang === 'pt' ? v[0] : v[1] }}</button></div>
       <p class="foot"><button class="link" @click="ui.set.lang = ui.set.lang === 'pt' ? 'en' : 'pt'">{{ ui.set.lang === 'pt' ? 'English' : 'Português' }}</button></p>

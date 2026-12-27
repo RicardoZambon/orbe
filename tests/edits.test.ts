@@ -16,7 +16,7 @@ const flat = (sections = [1, 1, 0, 0, 0, 0, 0, 0]) => { const w = new World(); f
 describe('what is drawn', () => {
   /** A stream without workers, and the meshes that it shows. */
   const start = () => {
-    const w = new World(), s = new Stream(w, 0, new Uint8Array(), [], earth), shown = new Map<string, SectionMesh>(); s.radius = 2; s.farRange = [-FAR[0].size * 2, -FAR[1].size * 2]
+    const w = new World(), s = new Stream(w, 0, [], earth), shown = new Map<string, SectionMesh>(); s.radius = 2; s.farRange = [-FAR[0].size * 2, -FAR[1].size * 2]
     s.onMesh = (ux, cz, n, m) => { if (n >= 0) shown.set(`${ux},${cz},${n}`, m) }
     s.onDrop = k => { for (const q of shown.keys()) { const [u, c] = q.split(',').map(Number); if (chunkKey(((u! % 512) + 512) % 512, c!) === k) shown.delete(q) } }
     const go = async (x: number, z: number) => { for (let i = 0; i < 4000; i++) { s.update(x, z); await new Promise(r => setTimeout(r)); if (!s.pending) { for (let k = 0; k < 60; k++) s.update(x, z); if (!s.pending) return } } throw new Error('not settled') }

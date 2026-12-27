@@ -6,7 +6,7 @@ import { MATERIALS, material, SHAPES, type Material } from '../world/blocks.ts'
 import { blockIcon, drawKit } from './iso.ts'
 import Map from './Map.vue'
 import { t, TOOLS, ui, type Session } from './session.ts'
-const p = defineProps<{ s: Session; picture: HTMLCanvasElement }>()
+const p = defineProps<{ s: Session; early: HTMLImageElement; lon: number }>()
 const s = p.s, lang = computed(() => ui.set.lang), label = (m: Material | undefined) => m?.[lang.value] ?? '', labels = ref<HTMLElement>(), sure = ref(''), file = ref<HTMLInputElement>(), waiting = ref(''), fileFor = ref('')
 const KEY: Record<string, string> = { block: 'B', line: 'L', floor: 'J', wall: 'K', room: 'O', box: 'I', copy: 'C', paste: 'V' }
 const ART: Record<string, string> = { block: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', line: 'M4 20L20 4M3 17h4v4H3zM17 3h4v4h-4z', floor: 'M3 15l9-5 9 5-9 5zM7.500 12.500l9 5M16.500 12.500l-9 5', wall: 'M4 5h16v14H4zM4 9.700h16M4 14.300h16M9 5v4.700M15 9.700v4.600M9 14.300V19', room: 'M4 4h16v16H4zM8 8h8v8H8z', box: 'M4 4h16v16H4zM4 10L10 4M4 16L16 4M6 20L20 6M12 20l8-8M18 20l2-2', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', paste: 'M6 5h12v16H6zM9 3h6v4H9zM12 10v8M9 15l3 3 3-3', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-4', redo: 'M16 5l4 4-4 4M20 9H10a5 5 0 000 10h4', map: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c-6 6-6 12 0 18 6-6 6-12 0-18', kits: 'M4 20V10l8-6 8 6v10zM9 20v-6h6v6', materials: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', menu: 'M4 7h16M4 12h16M4 17h16', help: 'M9 9a3 3 0 114 3c-1 .5-1 1-1 2.500M12 17.500v.5', up: 'M12 20V5M6 11l6-6 6 6', down: 'M12 4v15M6 13l6 6 6-6', turn: 'M19 12a7 7 0 11-2-5M19 4v4h-4', fly: 'M3 14c6 0 8-8 9-8s3 8 9 8c-5 1-7 1-9 5-2-4-4-4-9-5' }
@@ -76,5 +76,5 @@ onMounted(() => { s.labelRoot = labels.value! }); watchEffect(() => { document.d
     </section>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="read">
   </template>
-  <Map v-if="ui.panel === 'map'" :s="s" :picture="picture" />
+  <Map v-if="ui.panel === 'map'" :s="s" :early="early" :lon="lon" />
 </template>
