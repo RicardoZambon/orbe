@@ -12,6 +12,7 @@ export class Sound {
   private pitch(b: number) { const g = material(matOf(b))?.group; return g === 'stone' ? 190 : g === 'wood' ? 300 : g === 'light' ? 720 : g === 'green' || g === 'plant' ? 150 : g === 'ground' ? 120 : 240 }
   place(b = 40) { this.knock(this.pitch(b) * (0.95 + Math.random() * 0.1), 0.11, 0.16, 1.1) }
   remove(b: number) { this.knock(this.pitch(b) * 0.7, 0.14, 0.13, 2, 0.45) }
+  splash() { this.knock(260, 0.22, 0.06, 6, 1.6) }
   tick() { this.knock(880, 0.05, 0.05, 0.2, 0.9) }
   done() { [392, 494, 587, 784].forEach((f, i) => setTimeout(() => this.knock(f, 0.4, 0.11, 0.05, 1), i * 110)) }
 }

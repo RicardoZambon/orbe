@@ -1,7 +1,7 @@
 import { block, isPlant, matOf, Shape, shapeOf, turnOf } from '../world/blocks.ts'
 import type { Hit } from '../world/store.ts'
 export type P3 = [x: number, y: number, z: number]
-export const TOOLS = ['block', 'line', 'floor', 'wall', 'room', 'box', 'copy', 'paste'] as const
+export const TOOLS = ['block', 'line', 'floor', 'wall', 'room', 'box', 'part', 'copy', 'paste'] as const
 export type Tool = typeof TOOLS[number]
 export const MOST = 60000
 /** Places for a tool between two points. `h` is the height chosen with the wheel. */

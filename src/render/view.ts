@@ -95,6 +95,12 @@ export class View {
   }
 
   // --- Things over the world ---
+  private glassPane: T.Mesh | null = null
+  /** Shows where the mirror of the symmetric building stands. */
+  mirror(s: { axis: 'x' | 'z'; at: number; x: number; y: number; z: number } | null) {
+    if (this.glassPane) { this.glassPane.removeFromParent(); this.glassPane.geometry.dispose(); this.glassPane = null } if (!s) return
+    const m = this.glassPane = new T.Mesh(new T.PlaneGeometry(64, 40, 16, 10), new T.MeshBasicMaterial({ color: 0xc2307f, wireframe: true, transparent: true, opacity: 0.4 })); if (s.axis === 'x') m.rotation.y = Math.PI / 2; m.position.set(s.axis === 'x' ? s.at / 2 + 0.5 : s.x, s.y + 6, s.axis === 'z' ? s.at / 2 + 0.5 : s.z); this.over.add(m)
+  }
   aim(at: { x: number; y: number; z: number } | null) { this.box.visible = !!at; if (at) this.box.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5) }
   /** Shows see-through blocks. `strong` ones are the next to place. */
   showGhost(list: readonly (readonly [x: number, y: number, z: number, b: number, strong?: boolean])[]) {

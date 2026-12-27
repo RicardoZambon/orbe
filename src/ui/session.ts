@@ -3,16 +3,17 @@ import { blockTextures } from '../render/textures.ts'
 import { Stream } from '../render/stream.ts'
 import { QUALITY, View } from '../render/view.ts'
 import { Building, type Site } from '../game/building.ts'
-import { emptied } from '../game/flood.ts'
+import { emptied, poured } from '../game/flood.ts'
 import { History, type Cell } from '../game/history.ts'
 import { KITS } from '../game/kits.ts'
-import { allCells, copyOf, kitOf, mirrorModel, moved, readKit, turnModel, writeKit, type Kit, type Model } from '../game/model.ts'
+import { allCells, copyOf, kitOf, mirrorModel, moved, readKit, turnModel, twin, type Twin, writeKit, type Kit, type Model } from '../game/model.ts'
+import { flips, partCells, partOf, PARTS, roomAt, STEP } from '../game/parts.ts'
 import { Places } from '../game/places.ts'
 import { Player } from '../game/player.ts'
 import { pack, readWorld, Store, unpack, writeWorld, type Saved } from '../game/save.ts'
 import { cellsOf, facing, placeAt, TOOLS, type P3, type Tool } from '../game/shapes.ts'
 import { weatherAt } from '../game/weather.ts'
-import { isPlant, isWater, M, material, matOf, Shape, shapeOf, type Material } from '../world/blocks.ts'
+import { isGreen, isPlant, isWater, M, material, matOf, Shape, shapeOf, WATER, type Material } from '../world/blocks.ts'
 import { newColumn, type Earth } from '../world/earth.ts'
 import { latOf, lonOf, W, wrapX, xOf, zOf } from '../world/geo.ts'
 import { World, type Hit } from '../world/store.ts'
@@ -20,11 +21,11 @@ import { hourFor, localHour, sunAt } from '../world/sun.ts'
 import { say, type Lang } from './text.ts'
 import { Sound } from './sound.ts'
 
-export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help'
+export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help' | 'parts'
 export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; measure: boolean }
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
-  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, asking: '' as '' | 'kitName', kitName: '',
+  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, asking: '' as '' | 'kitName', kitName: '',
   place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, storeOk: true, storeWhy: 'noStore', started: false,
   set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, measure: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
@@ -42,7 +43,7 @@ export class Session {
   readonly world = new World(); readonly player = new Player(); readonly history = new History(this.world); stream!: Stream; view!: View; earth!: Earth; readonly picture = shallowRef<HTMLCanvasElement | null>(null); private later: (() => void) | null = null; readonly sound = new Sound()
   private readonly keys = new Set<string>(); private readonly unsaved = new Set<number>(); private store: Store | null = null; private hours = 12; private last = performance.now(); private frames: number[] = []; private readonly col = newColumn()
   private anchor: P3 | null = null; private anchorKind: 'place' | 'remove' = 'place'; private extra = 0; private lift = 0; private clip: Model | null = null; private placing: Kit | null = null; private pasteTurn = 0; private pasteFlip = false; private building: Building | null = null
-  private ghostKey = ''; private cursor: [number, number] | null = null; private button = 0; private buttonAt = 0; private wait = 0; private looked = 0; private walked = 0; private saveAt = 0; private slowAt = 0; private sky = { cover: 0.25, rain: 0, snow: 0, dust: 0 }; private busy = 0; private again = false; private whole = false; private stroke = false; private made = 0
+  private ghostKey = ''; private cursor: [number, number] | null = null; private button = 0; private buttonAt = 0; private wait = 0; private looked = 0; private walked = 0; private saveAt = 0; private slowAt = 0; private sky = { cover: 0.25, rain: 0, snow: 0, dust: 0 }; private busy = 0; private again = false; private whole = false; private stroke = false; private made = 0; private grid: P3 | null = null; private sym: Twin | null = null
   /** Stick of the touch screen. */
   readonly stick = { x: 0, y: 0, up: 0 }; own: Kit[] = []; labels: { el: HTMLElement; x: number; y: number; z: number }[] = []; labelRoot: HTMLElement | null = null
   constructor(readonly canvas: HTMLCanvasElement, readonly places: Places) { this.world.onEdit = k => this.unsaved.add(k) }
@@ -63,18 +64,19 @@ export class Session {
   // --- Saving ---
   private take(s: Saved) {
     for (const [k, v] of s.chunks) this.world.restore(k, unpack(v))
-    const m = s.meta as { settings?: Partial<Settings>; player?: { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }; kits?: string[]; kitIds?: string[]; site?: Site | null; slots?: number[]; hours?: number; day?: number }
+    const m = s.meta as { settings?: Partial<Settings>; player?: { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }; kits?: string[]; kitIds?: string[]; site?: Site | null; slots?: number[]; grid?: number[]; hours?: number; day?: number }
     if (m.settings) for (const k of Object.keys(ui.set) as (keyof Settings)[]) if (typeof m.settings[k] === typeof ui.set[k]) (ui.set as Record<string, unknown>)[k] = m.settings[k]
     if (!(ui.set.quality in QUALITY)) ui.set.quality = 'medium'
     if (Array.isArray(m.kits)) this.own = m.kits.map((k, i) => readKit(String(k), typeof m.kitIds?.[i] === 'string' && /^own\w+$/.test(m.kitIds[i]!) ? m.kitIds[i]! : `own${i}`)).filter(k => k !== null)
     if (Array.isArray(m.slots)) m.slots.slice(0, 9).forEach((v, i) => { if (material(v)) ui.slots[i] = v })
+    if (Array.isArray(m.grid) && m.grid.length === 3 && m.grid.every(v => Number.isInteger(v))) this.grid = m.grid as P3
     if (typeof m.hours === 'number' && isFinite(m.hours)) this.hours = m.hours
     if (typeof m.day === 'number' && m.day >= 1 && m.day <= 365) ui.day = m.day
     const p = m.player; if (p && [p.x, p.y, p.z, p.yaw, p.pitch].every(v => typeof v === 'number' && isFinite(v))) { Object.assign(this.player, { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: !!p.flying }); ui.started = true }
     if (m.site && [m.site.x, m.site.y, m.site.z, m.site.turns].every(v => Number.isInteger(v))) { const k = this.kit(m.site.kit); if (k) this.begin(new Building(k, m.site)) }
     this.listKits()
   }
-  private meta(): Record<string, unknown> { const p = this.player; return { settings: { ...ui.set }, player: ui.started ? { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: p.flying } : undefined, kits: this.own.map(writeKit), kitIds: this.own.map(k => k.id), site: this.building && !this.building.done ? { ...this.building.site } : null, slots: [...ui.slots], hours: this.hours, day: ui.day } }
+  private meta(): Record<string, unknown> { const p = this.player; return { settings: { ...ui.set }, player: ui.started ? { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: p.flying } : undefined, kits: this.own.map(writeKit), kitIds: this.own.map(k => k.id), site: this.building && !this.building.done ? { ...this.building.site } : null, slots: [...ui.slots], grid: this.grid ? [...this.grid] : null, hours: this.hours, day: ui.day } }
   /** Saves what changed. With `now` it does not wait for a save that is still running: the page may close. */
   async save(now = false) {
     if (!this.store) return
@@ -144,14 +146,23 @@ export class Session {
 
   // --- Tools ---
   tool(k: Tool) { this.cancel(); if (k === 'paste' && !this.clip) { this.note('hEmpty'); k = 'copy' } ui.tool = k }
+  /** Chooses a large piece. */
+  choosePart(id: string) { const p = partOf(id); if (!p) return; this.cancel(); ui.part = id; ui.tool = 'part'; const at = ui.slots.indexOf(M[p.like]!); if (at >= 0) ui.slot = at; else ui.slots[ui.slot] = M[p.like]!; this.play() }
+  nextPart(d: number) { const i = PARTS.findIndex(p => p.id === ui.part); ui.part = PARTS[(i + d + PARTS.length) % PARTS.length]!.id; this.pasteTurn = 0; this.ghostKey = '' }
+  /** The next piece starts a new grid where the player aims. */
+  newGrid() { this.grid = null; this.ghostKey = ''; this.note('gridNew') }
+  /** Uses a kit or an own piece as a stamp. */
+  stamp(id: string) { const k = this.kit(id); if (!k) return; this.cancel(); this.clip = { size: k.size, steps: k.steps }; ui.hasClip = true; ui.tool = 'paste'; this.play() }
+  /** Everything is also built on the other side of a mirror that stands where the player aims. */
+  mirrorMode() { if (this.sym) { this.sym = null; ui.twin = false; this.note('twinOff') } else { const h = this.hit(); if (!h) { this.note('twinAim'); return } this.sym = facing(this.player.yaw) & 1 ? { axis: 'z', at: h.z * 2 } : { axis: 'x', at: h.x * 2 }; ui.twin = true; this.note('twinOn') } this.view.mirror(this.sym && { ...this.sym, x: this.player.x, y: this.player.y, z: this.player.z }); this.ghostKey = '' }
   /** Stops what is half done. Returns true when there was something. */
   cancel(): boolean { const was = !!this.anchor || !!this.placing; this.anchor = null; ui.anchor = false; this.lift = ui.height = 0; this.placing = null; ui.kitting = false; this.extra = 0; this.pasteTurn = 0; this.pasteFlip = false; this.ghostKey = ''; return was }
-  turn() { if (this.placing || ui.tool === 'paste') this.pasteTurn = this.pasteTurn + 1 & 3; else this.extra = this.extra + 1 & 3; this.ghostKey = '' }
+  turn() { if (this.placing || ui.tool === 'paste' || ui.tool === 'part') this.pasteTurn = this.pasteTurn + 1 & 3; else this.extra = this.extra + 1 & 3; this.ghostKey = '' }
   mirror() { this.pasteFlip = !this.pasteFlip; this.ghostKey = '' }
-  shape(d: number) { ui.shape = (ui.shape + d + 7) % 7; this.extra = 0; this.ghostKey = '' }
+  shape(d: number) { if (ui.tool === 'part') { this.nextPart(d); return } ui.shape = (ui.shape + d + 7) % 7; this.extra = 0; this.ghostKey = '' }
   fly() { this.player.flying = !this.player.flying; this.player.vy = 0; this.note(this.player.flying ? 'flyOn' : 'flyOff') }
-  wheel(d: number) { if (this.anchor || this.placing || ui.tool === 'paste') { this.lift += d; ui.height = this.lift; this.ghostKey = '' } else { ui.slot = (ui.slot - d + 9) % 9 } }
-  setMaterial(m: Material) { ui.slots[ui.slot] = m.id; if (ui.tool === 'copy' || ui.tool === 'paste') this.tool('block') }
+  wheel(d: number) { if (this.anchor || this.placing || ui.tool === 'paste' || ui.tool === 'part') { this.lift += d; ui.height = this.lift; this.ghostKey = '' } else { ui.slot = (ui.slot - d + 9) % 9 } }
+  setMaterial(m: Material) { ui.slots[ui.slot] = m.id; if (ui.tool === 'copy' || ui.tool === 'paste') this.tool('block'); this.ghostKey = '' }
   pick() { const h = this.hit(); if (!h) return; const m = matOf(h.b), i = ui.slots.indexOf(m); if (i >= 0) ui.slot = i; else ui.slots[ui.slot] = m; ui.shape = shapeOf(h.b) < 7 ? shapeOf(h.b) : 0; this.sound.tick() }
   undo() { this.stroke = false; const g = this.history.undo(); if (g) { this.note('undone', { n: g.length }); this.sound.tick() } }
   redo() { const g = this.history.redo(); if (g) { this.note('redone', { n: g.length }); this.sound.tick() } }
@@ -169,7 +180,8 @@ export class Session {
     for (let d = 0; d <= far; d += 0.05) { const c = map.get(`${Math.floor(p.x + dx * d)},${Math.floor(p.eyeY + dy * d)},${Math.floor(p.z + dz * d)}`); if (c) return c } return null
   }
   private mat() { return ui.slots[ui.slot]! }
-  private newBlock(h: Hit) { const plant = material(this.mat())?.group === 'plant'; return plant ? placeAt(h, this.mat(), Shape.plant, 0, 0) : placeAt(h, this.mat(), ui.shape, this.player.yaw, this.extra) }
+  private wetHit(): Hit | null { const p = this.player, [a, b, c] = this.dir(); return this.world.ray(p.x, p.eyeY, p.z, a, b, c, REACH, true) }
+  private newBlock(h: Hit) { if (this.mat() === WATER) return placeAt(h, WATER, 0, 0, 0); const plant = material(this.mat())?.group === 'plant'; return plant ? placeAt(h, this.mat(), Shape.plant, 0, 0) : placeAt(h, this.mat(), ui.shape, this.player.yaw, this.extra) }
   /** End point of a two-click tool: on the level of the first point. */
   private end(): P3 | null {
     const a = this.anchor!, p = this.player, [dx, dy, dz] = this.dir(), t = (a[1] + 0.5 - p.eyeY) / dy; if (t > 0 && t < 90) return [Math.floor(p.x + dx * t), a[1], Math.floor(p.z + dz * t)]
@@ -180,26 +192,53 @@ export class Session {
     let m: Model = base; const turns = this.placing ? facing(this.player.yaw) + this.pasteTurn : this.pasteTurn; if (this.pasteFlip) m = mirrorModel(m); for (let i = 0; i < (turns & 3); i++) m = turnModel(m)
     const y = (h.ny > 0 && !isPlant(h.b) ? h.y + 1 : h.ny ? h.y : h.y) + this.lift; return { m, x: h.x - (m.size[0] >> 1), y: Math.max(1, y), z: h.z - (m.size[2] >> 1) }
   }
+  /** The large piece under the aim: its blocks, and the ground that must go. */
+  private room(): { cells: Cell[]; at: P3; key: string } | null {
+    const h = this.hit(), p = this.player, part = partOf(ui.part); if (!h || !part) return null
+    let g = this.grid; if (g && Math.hypot(g[0] - h.x, g[2] - h.z) > 48) g = null
+    if (g) g = [g[0], g[1], g[2]]; const r = roomAt(h, this.dir(), [p.x, p.eyeY, p.z], g), at: P3 = [r.at[0], r.at[1], r.at[2]]; if (isPlant(h.b) && h.ny > 0) at[1] -= g ? 0 : 1
+    // Roofs go on top of the walls that are already there, on the side of the wall where the house is.
+    let side = r.side
+    if (part.group === 'roofs' && g) {
+      const walls = (x: number, y: number, z: number) => [[0, 0], [4, 0], [0, 4], [4, 4]].filter(([i, k]) => { const v = this.world.get(x + i!, y + 2, z + k!); return v && !isPlant(v) && !isGreen(v) && this.world.edited(x + i!, y + 2, z + k!) }).length
+      const [i, k] = [[0, -STEP], [STEP, 0], [0, STEP], [-STEP, 0]][side] ?? [0, 0], most = (x: number, z: number) => Math.max(walls(x, at[1], z), walls(x, at[1] - STEP, z))
+      if (side >= 0 && most(at[0] + i!, at[2] + k!) > most(at[0], at[2])) { at[0] += i!; at[2] += k!; side = side + 2 & 3 }
+      for (let n = 0; n < 12 && walls(at[0], at[1], at[2]) > 1; n++) at[1] += STEP
+    }
+    at[1] += this.lift * (g ? STEP : 1); const turns = (part.side && side >= 0 ? side : facing(p.yaw)) + this.pasteTurn & 3
+    const flip = flips(part, r.along[turns]!, this.pasteFlip), cells = partCells(part, this.mat(), turns, flip).map(([x, y, z, b]) => [x + at[0], y + at[1], z + at[2], b] as const)
+    return { cells, at, key: `${at},${turns},${flip},${part.id},${this.mat()}` }
+  }
+  /** Hills and plants inside a new room go away. What the player has built stays. */
+  private digRoom(at: P3): Cell[] { const out: Cell[] = []; for (let y = 1; y < 4; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) { const X = at[0] + x, Y = at[1] + y, Z = at[2] + z, b = this.world.get(X, Y, Z); if (b && !isWater(b) && !this.world.edited(X, Y, Z)) out.push([X, Y, Z, 0]) } return out }
+  private both(c: readonly Cell[]) { return twin(c, this.sym) }
   /** Does the main or second action where the player looks. */
   act(kind: 'place' | 'remove', repeat = false) {
     if (!repeat) this.stroke = false
     if (this.placing) { if (repeat) return; if (kind === 'remove') { this.cancel(); return } this.startKit(); return }
     if (kind === 'place') { const c = this.piece(); if (c) { if (this.history.apply([c], repeat && this.stroke)) { this.sound.place(); this.stroke = true } this.watchBuilding(); return } if (repeat && this.building) return }
-    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const cells = moved(s.m, s.x, s.y, s.z); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note('placed', { n }); this.sound.place() } return }
-    const h = this.hit()
+    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const cells = this.both(moved(s.m, s.x, s.y, s.z)); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note('placed', { n }); this.sound.place() } return }
+    if (ui.tool === 'part') {
+      if (repeat) return; const r = this.room(); if (!r) return
+      const cells = this.both(r.cells); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
+      if (kind === 'remove') { if (this.history.apply(emptied(this.world, cells.filter(([x, y, z, b]) => b && this.world.get(x, y, z) === b).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(1); return }
+      this.grid = r.at; this.ghostKey = ''; if (this.history.apply([...(ui.part === 'floor' ? this.both(this.digRoom(r.at)) : []), ...cells])) this.sound.place(cells.find(c => c[3])![3]); return
+    }
+    const h = kind === 'remove' && this.mat() === WATER && ui.tool === 'block' ? this.wetHit() : this.hit()
     if (ui.tool === 'block') {
       if (!h) return
-      if (kind === 'remove') { if (this.history.apply(emptied(this.world, [[h.x, h.y, h.z]]))) this.sound.remove(h.b); return }
+      if (kind === 'remove') { if (this.history.apply(isWater(h.b) ? this.both([[h.x, h.y, h.z, 0]]) : emptied(this.world, this.both([[h.x, h.y, h.z, 0]]).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(h.b); return }
+      if (this.mat() === WATER) { const n = placeAt(h, WATER, 0, 0, 0), c = poured(this.world, n.x, n.y, n.z); if (this.history.apply(c)) this.sound.splash(); return }
       const n = this.newBlock(h), solidShape = !isPlant(n.b); if (solidShape && this.player.touches(n.x, n.y, n.z) && !this.player.flying) return
-      if (this.history.apply([[n.x, n.y, n.z, n.b]])) this.sound.place(n.b); return
+      if (this.history.apply(this.both([[n.x, n.y, n.z, n.b]]))) this.sound.place(n.b); return
     }
     if (repeat) return
     if (!this.anchor) { if (!h) return; const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
     if (kind !== this.anchorKind && ui.tool !== 'copy') { this.cancel(); return }
     const e = this.end(), a = this.anchor; if (!e) return
     if (ui.tool === 'copy') { const m = copyOf(this.world, a, [e[0], Math.max(1, a[1] + this.lift), e[2]]), n = allCells(m).length; this.cancel(); if (!n) { this.note('nothing'); return } this.clip = m; ui.hasClip = true; this.note(ui.locked ? 'copiedKit' : 'copied', { n }); ui.tool = 'paste'; this.sound.tick(); return }
-    const cells = cellsOf(ui.tool, a, e, this.lift); if (!cells.length) { this.note('tooBig'); return } if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
-    const b = this.newBlock({ x: a[0], y: a[1], z: a[2], b: 1, t: 0, nx: 0, ny: 1, nz: 0, fy: 0 }).b, n = this.history.apply(kind === 'place' ? cells.map(c => [...c, b] as const) : emptied(this.world, cells)); this.cancel(); this.note('placed', { n }); if (kind === 'place') this.sound.place(b); else this.sound.remove(1)
+    const cells = cellsOf(ui.tool, a, e, this.lift); if (!cells.length) { this.note('tooBig'); return } if (this.both(cells.map(c => [...c, 0] as const)).some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
+    const b = this.newBlock({ x: a[0], y: a[1], z: a[2], b: 1, t: 0, nx: 0, ny: 1, nz: 0, fy: 0 }).b, n = this.history.apply(kind === 'place' ? this.both(cells.map(c => [...c, b] as const)) : emptied(this.world, this.both(cells.map(c => [...c, 0] as const)).map(c => [c[0], c[1], c[2]] as const))); this.cancel(); this.note('placed', { n }); if (kind === 'place') this.sound.place(b); else this.sound.remove(1)
   }
   private startKit() {
     const s = this.spot(), k = this.placing!; if (!s) return
@@ -213,8 +252,9 @@ export class Session {
   /** See-through blocks for the current tool. Drawn again only when something changed. */
   private ghosts() {
     const h = ui.playing && !ui.panel ? this.hit() : null, v = this.view; let key = '', list: (readonly [number, number, number, number, boolean?])[] = [], aim: { x: number; y: number; z: number } | null = null
-    if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) list = moved(s.m, s.x, s.y, s.z) }
-    else if (this.anchor) { const e = this.end(), b = this.anchorKind === 'remove' || ui.tool === 'copy' ? M.clothred! : this.mat(); key = e ? `t${e},${this.lift},${b}` : ''; if (e && key !== this.ghostKey) { let c = cellsOf(ui.tool === 'copy' || (ui.tool === 'box') ? 'room' : ui.tool, this.anchor, e, this.lift); if (c.length > 9000) c = c.filter(([x, y, z]) => (x + y + z) % 5 === 0); list = c.map(([x, y, z]) => [x, y, z, b, this.anchorKind === 'remove' || ui.tool === 'copy'] as const) } }
+    if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) list = this.both(moved(s.m, s.x, s.y, s.z)) }
+    else if (ui.tool === 'part') { const r = this.room(); key = r ? `p${r.key}` : ''; if (r && key !== this.ghostKey) list = this.both(r.cells).filter(c => c[3]) }
+    else if (this.anchor) { const e = this.end(), b = this.anchorKind === 'remove' || ui.tool === 'copy' ? M.clothred! : this.mat(); key = e ? `t${e},${this.lift},${b}` : ''; if (e && key !== this.ghostKey) { let c = cellsOf(ui.tool === 'copy' || (ui.tool === 'box') ? 'room' : ui.tool, this.anchor, e, this.lift); if (c.length > 9000) c = c.filter(([x, y, z]) => (x + y + z) % 5 === 0); list = this.both(c.map(([x, y, z]) => [x, y, z, b] as const)).map(([x, y, z]) => [x, y, z, b, this.anchorKind === 'remove' || ui.tool === 'copy'] as const) } }
     else if (this.building && !this.building.done) { const c = this.piece(); key = `b${this.building.step},${this.building.left.length},${c}`; if (key !== this.ghostKey) list = this.building.left.map(q => [q[0], q[1], q[2], q[3], q === c] as const); aim = c ? { x: c[0], y: c[1], z: c[2] } : h }
     else { aim = h; key = 'n' }
     if (key !== this.ghostKey) { this.ghostKey = key; v.showGhost(list) } v.aim(aim)
@@ -250,7 +290,7 @@ export class Session {
       if (ui.panel) return; k.add(code)
       if (code === 'Space' || code.startsWith('Arrow') || code === 'Tab') e.preventDefault(); if (e.repeat) return
       if (/^Digit[1-9]$/.test(code)) { ui.slot = Number(code[5]) - 1; this.ghostKey = '' }
-      const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), KeyP: () => { ui.set.measure = !ui.set.measure }, Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
+      const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), Tab: () => this.show('parts'), Digit0: () => this.mirrorMode(), KeyP: () => { ui.set.measure = !ui.set.measure }, Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
     })
     addEventListener('keyup', e => k.delete(e.code))
   }
