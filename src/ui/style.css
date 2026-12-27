@@ -42,3 +42,10 @@ input[type=search], .ask input { background: #fff; border: 1.5px solid var(--ink
 @media (pointer: coarse) { .top button, .tools button { min-width: 44px; min-height: 44px; display: grid; justify-items: center; align-content: center } .tools small { font-size: .68rem; margin: 0 } .tools { gap: .35rem } .slot { height: 46px } .shape { height: 46px } .pad button { width: 48px; height: 48px } .pad { grid-template-columns: 48px 48px } .x { min-width: 44px; min-height: 40px } .tray { max-width: 100vw } .tray button { min-height: 44px } .tray .now { min-width: 0 } .tray .new { font-size: .8rem; max-width: 6.5rem; line-height: 1.1 } button, a { -webkit-tap-highlight-color: transparent } #app { user-select: none; -webkit-user-select: none } }
 @media (max-width: 760px) { .panel, .panel.kits { left: .4rem; right: .4rem; width: auto; top: auto; bottom: .4rem; max-height: 72vh } .ask { right: .6rem; top: 34% } }
 @media (max-width: 420px) { .here { max-width: calc(100vw - 11.4rem) } }
+/* Phone held upright: the bar slides sideways, and messages stay clear of the stick. */
+@media (pointer: coarse) and (max-width: 760px) and (orientation: portrait) {
+  .bottom { left: .4rem; right: .4rem; transform: none; justify-items: stretch } .bottom .name { justify-self: center }
+  .bar { isolation: isolate; touch-action: none; pointer-events: auto; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain } .bar .slot, .bar .shape { touch-action: none } .bar .slot { flex: 0 0 44px; width: 44px } .bar .shape { flex: 0 0 48px; position: sticky; left: 0; z-index: 1; background: var(--paper) }
+  .bottom .hint { position: fixed; top: 4.1rem; left: 5rem; right: .6rem } .bottom .tray { position: fixed; top: 7.4rem; left: 5rem; right: .6rem; flex-wrap: wrap; justify-content: center } .bottom .tray .new { max-width: none }
+  .joy { bottom: 6.4rem } .pad { bottom: 6.4rem }
+}

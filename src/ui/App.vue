@@ -18,6 +18,9 @@ const lesson = computed(() => ui.lesson < 0 ? '' : t(`l${ui.lesson}${ui.touch &&
 const own = computed(() => ui.kits.map(k => s.kit(k.id)!).filter(Boolean)), pic = (el: unknown, k: Kit) => { if (el instanceof HTMLCanvasElement && el.dataset.k !== k.id) { el.dataset.k = k.id; drawKit(el, allCells(k), k.size) } }, facts = (k: Kit) => t('pieces', { n: allCells(k).length, s: k.steps.length })
 const picPart = (el: unknown, q: Part) => { const b = M[q.like]!; if (el instanceof HTMLCanvasElement && el.dataset.k !== q.id) { el.dataset.k = q.id; const c = partCells(q, b, 2).filter(v => v[3]), lo = [0, 1, 2].map(i => Math.min(...c.map(v => v[i]!))), hi = [0, 1, 2].map(i => Math.max(...c.map(v => v[i]!))); drawKit(el, c.map(v => [v[0] - lo[0]!, v[1] - lo[1]!, v[2] - lo[2]!, v[3]] as const), [hi[0]! - lo[0]! + 1, hi[1]! - lo[1]! + 1, hi[2]! - lo[2]! + 1]) } }, nowPart = computed(() => PARTS.find(q => q.id === ui.part)!)
 const field = ref<HTMLInputElement>(), canSend = (() => { try { return !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) } catch { return false } })()
+// The bar follows the finger. The browser alone did not always do it while the world was being drawn.
+let barAt = 0
+const slide = (e: PointerEvent) => { if (e.pointerType !== 'touch') return; (e.currentTarget as HTMLElement).scrollLeft += barAt - e.clientX; barAt = e.clientX }
 const pickFile = (what: string) => { fileFor.value = what; file.value!.value = ''; file.value!.click() }
 const read = async () => { const f = file.value!.files?.[0]; if (!f) return; const x = await f.text(); if (fileFor.value === 'kit') s.importKit(x); else waiting.value = x }
 const joy = ref({ x: 0, y: 0, id: -1 }), stick = (e: PointerEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); if (e.type === 'pointerdown') { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); joy.value.id = e.pointerId } if (joy.value.id !== e.pointerId) return; if (e.type === 'pointerup' || e.type === 'pointercancel') { joy.value = { x: 0, y: 0, id: -1 } } else { const x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, l = Math.max(1, Math.hypot(x, y)); joy.value.x = x / l; joy.value.y = y / l } s.stick.x = joy.value.x; s.stick.y = joy.value.y }
@@ -45,7 +48,7 @@ onMounted(() => { s.labelRoot = labels.value! }); watchEffect(() => { document.d
     <div class="bottom">
       <div v-if="ui.tool === 'part'" class="tray"><button :aria-label="t('before')" @click="s.nextPart(-1)"><svg viewBox="0 0 24 24"><path :d="ART.left" /></svg></button><button class="now" :title="t('allParts')" @click="s.show('parts')"><canvas :key="ui.part" :ref="el => picPart(el, nowPart)" width="96" height="72" />{{ nowPart.name[lang] }}</button><button :aria-label="t('after')" @click="s.nextPart(1)"><svg viewBox="0 0 24 24"><path :d="ART.right" /></svg></button><button class="new" @click="s.newGrid()">{{ t('newGrid') }}</button></div>
       <p class="hint" role="status">{{ ui.note || hint }}<b v-if="(ui.anchor || ui.kitting || ui.tool === 'paste' || ui.tool === 'part') && ui.height"> {{ ui.height > 0 ? '+' : '−' }}{{ Math.abs(ui.height) }}</b></p>
-      <div class="bar">
+      <div class="bar" @pointerdown="barAt = $event.clientX" @pointermove="slide">
         <button class="shape" :title="`${t('kShape')} (X)`" @click="s.shape(1)"><img :src="blockIcon(9, ui.shape)" alt=""><span>{{ t(SHAPES[ui.shape]!) }}</span></button>
         <button v-for="(m, i) in ui.slots" :key="i" class="slot" :class="{ on: i === ui.slot }" :title="label(material(m))" :aria-label="label(material(m))" @click="i === ui.slot ? s.show('materials') : ui.slot = i"><img :src="blockIcon(m, ui.shape)" alt=""></button>
       </div>
