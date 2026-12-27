@@ -176,7 +176,7 @@ export class Session {
     if (!this.anchor) { if (!h) return; const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
     if (kind !== this.anchorKind && ui.tool !== 'copy') { this.cancel(); return }
     const e = this.end(), a = this.anchor; if (!e) return
-    if (ui.tool === 'copy') { const m = copyOf(this.world, a, [e[0], Math.max(1, a[1] + this.lift), e[2]]), n = allCells(m).length; this.cancel(); if (!n) { this.note('nothing'); return } this.clip = m; ui.hasClip = true; this.note('copied', { n }); ui.tool = 'paste'; this.sound.tick(); return }
+    if (ui.tool === 'copy') { const m = copyOf(this.world, a, [e[0], Math.max(1, a[1] + this.lift), e[2]]), n = allCells(m).length; this.cancel(); if (!n) { this.note('nothing'); return } this.clip = m; ui.hasClip = true; this.note(ui.locked ? 'copiedKit' : 'copied', { n }); ui.tool = 'paste'; this.sound.tick(); return }
     const cells = cellsOf(ui.tool, a, e, this.lift); if (!cells.length) { this.note('tooBig'); return } if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
     const b = this.newBlock({ x: a[0], y: a[1], z: a[2], b: 1, t: 0, nx: 0, ny: 1, nz: 0, fy: 0 }).b, n = this.history.apply(kind === 'place' ? cells.map(c => [...c, b] as const) : emptied(this.world, cells)); this.cancel(); this.note('placed', { n }); if (kind === 'place') this.sound.place(b); else this.sound.remove(1)
   }

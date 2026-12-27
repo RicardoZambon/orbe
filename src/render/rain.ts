@@ -19,7 +19,7 @@ void main() {
   vec3 rel = mod(p - uPlace, ${R * 2}.0) - ${R}.0, world = uPlace + rel;
   float roof = texture(tRoof, (floor(world.xz) + 0.5) / 64.0).r * 255.0;
   float size = mix(0.012, 0.05, uSnow), len = mix(0.75, 0.1, uSnow); vec3 side = normalize(cross(rel, vec3(0, 1, 0)));
-  rel += side * aCorner.x * size + vec3(0, aCorner.y * len, 0); vC = aCorner; vA = (1.0 - length(rel) / ${R}.0) * (aSeed.w < uAmount ? 1.0 : 0.0) * (world.y > roof ? 1.0 : 0.0);
+  rel += side * aCorner.x * size + vec3(0, aCorner.y * len, 0); vC = aCorner; vA = (1.0 - length(rel) / ${R}.0) * smoothstep(1.5, 5.0, length(rel)) * (aSeed.w < uAmount ? 1.0 : 0.0) * (world.y > roof ? 1.0 : 0.0);
   gl_Position = vA <= 0.0 ? vec4(2.0) : projectionMatrix * (viewMatrix * vec4(rel, 0.0) + vec4(0, 0, 0, 1));
 }`, fragmentShader: `precision highp float; in float vA; in vec2 vC; out vec4 color; uniform float uSnow; ${COMMON}
 void main() { color = vec4(finish(mix(uSky * 1.3 + 0.05, uSky * 1.7 + uSunCol * 0.2 + 0.04, uSnow)), vA * mix(0.34, 0.9, uSnow)); }` }))
