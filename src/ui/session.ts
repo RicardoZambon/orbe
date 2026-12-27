@@ -8,6 +8,7 @@ import { History, type Cell } from '../game/history.ts'
 import { KITS } from '../game/kits.ts'
 import { allCells, copyOf, kitOf, mirrorModel, moved, readKit, turnModel, twin, type Twin, writeKit, type Kit, type Model } from '../game/model.ts'
 import { flips, partCells, partOf, PARTS, roomAt, STEP } from '../game/parts.ts'
+import { fromLink, toLink } from '../game/link.ts'
 import { Places } from '../game/places.ts'
 import { Player } from '../game/player.ts'
 import { pack, readWorld, Store, unpack, writeWorld, type Saved } from '../game/save.ts'
@@ -22,13 +23,13 @@ import { hourFor, localHour, sunAt } from '../world/sun.ts'
 import { say, type Lang } from './text.ts'
 import { Sound } from './sound.ts'
 
-export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help' | 'parts'
-export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; seasons: boolean; yearRuns: boolean; measure: boolean }
+export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help' | 'parts' | 'credits' | 'tools'
+export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; seasons: boolean; yearRuns: boolean; measure: boolean; aim: boolean }
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
-  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, asking: '' as '' | 'kitName', kitName: '',
+  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, photo: false, zoom: 72, share: null as null | { id: string; name: string; link: string; state: 'wait' | 'ok' | 'big'; copied: boolean }, gift: null as null | Kit, asking: '' as '' | 'kitName', kitName: '',
   place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, season: 'spring' as SeasonName, date: '', storeOk: true, storeWhy: 'noStore', started: false,
-  set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, seasons: true, yearRuns: false, measure: false } as Settings,
+  set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, seasons: true, yearRuns: false, measure: false, aim: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
 })
 export const t = (k: string, p?: Record<string, string | number>) => say(ui.set.lang, k, p)
@@ -60,7 +61,7 @@ export class Session {
     // Only one page may write. A second one shows the world, but does not save.
     const first = await onlyPage()
     try { const s = await Store.open(); this.take(await s.load()); if (first) this.store = s; else { ui.storeOk = false; ui.storeWhy = 'otherPage'; this.note('otherPage') } } catch { ui.storeOk = false }
-    this.listen()
+    this.listen(); await this.readAddress(); addEventListener('hashchange', () => void this.readAddress())
   }
   // --- Saving ---
   private take(s: Saved) {
@@ -93,7 +94,7 @@ export class Session {
     this.history.clear(); this.dropBuilding(); this.world.edits.clear(); this.world.lamps.clear(); this.unsaved.clear(); this.stream.clear(); this.take(s); this.view.setQuality(QUALITY[ui.set.quality]); this.note('worldIn')
     this.whole = true; await this.save()
   }
-  private download(text: string, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+  private download(text: string, name: string) { this.give(new Blob([text], { type: 'application/json' }), name) }
   note(k: string, p?: Record<string, string | number>) { ui.note = t(k, p); ui.noteAt = performance.now() }
 
   // --- Places ---
@@ -117,7 +118,7 @@ export class Session {
     return [latOf(z + 13), lonOf(x)]
   }
   play() { if (!this.earth) { this.when(() => this.play()); return } ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
-  lock() { if (touch || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
+  lock() { if (touch || ui.photo || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
   private noLock() { if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
   show(p: Panel) { ui.panel = ui.panel === p ? '' : p; if (ui.panel) { this.keys.clear(); this.button = 0; document.exitPointerLock?.() } else this.lock() }
   startLesson() { if (!this.earth) { this.when(() => this.startLesson()); return } const [a, b] = this.flat(-34.35, -54.2); this.land(a, b, { up: 14, pitch: -0.35, hour: 9.5 }); ui.lesson = 0; this.looked = this.walked = 0 }
@@ -130,6 +131,29 @@ export class Session {
   saveKit(name: string) { if (!this.clip) return; const k = kitOf(this.clip, this.newId(), name.trim().slice(0, 60) || t('myKit')); if (!readKit(writeKit(k), k.id)) { this.note('kitBig'); ui.asking = ''; return } this.own.push(k); this.listKits(); this.note('kitSaved'); ui.asking = ''; void this.save(); if (ui.panel === '') this.lock() }
   exportKit(id: string) { const k = this.kit(id); if (k) this.download(writeKit(k), `${k.name[ui.set.lang].normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase() || 'kit'}.orbe.json`) }
   private newId() { return `own${Date.now().toString(36)}${(this.made++).toString(36)}` }
+  // --- Sharing: a file, or a link that holds the whole building. Nothing goes to a server. ---
+  async share(id: string) {
+    const k = this.kit(id); if (!k) return; ui.share = { id, name: k.name[ui.set.lang], link: '', state: 'wait', copied: false }; const t = await toLink(k, ui.set.lang); if (ui.share?.id !== id) return
+    const home = location.protocol === 'file:' ? 'https://ricardozambon.github.io/orbe/' : location.origin + location.pathname; ui.share.link = t ? `${home}#k=${t}` : ''; ui.share.state = t ? 'ok' : 'big'
+  }
+  async copyLink(field: HTMLInputElement | null) { if (!ui.share) return; try { await navigator.clipboard.writeText(ui.share.link) } catch { field?.select(); try { document.execCommand('copy') } catch { return } } if (ui.share) ui.share.copied = true }
+  /** Shares what was just copied: it becomes an own kit first. */
+  shareClip() { if (!this.clip) return; const n = this.own.length; this.saveKit(t('myKit')); if (this.own.length > n) void this.share(this.own[n]!.id) }
+  /** Looks for a building in the address of the page. */
+  async readAddress() { const m = /^#k=([\w-]+)$/.exec(location.hash); if (!m) return; const k = await fromLink(m[1]!, this.newId()); history.replaceState(null, '', location.pathname + location.search); if (k) { ui.gift = k; ui.panel = 'map' } else this.note('linkBad') }
+  keepGift(build: boolean) {
+    const k = ui.gift; if (!k) return; this.own.push({ ...k, id: k.id }); this.listKits(); ui.gift = null; void this.save(); if (!build) { this.note('kitSaved'); return }
+    this.when(() => { if (!ui.started) { const [a, b] = this.flat(-34.35, -54.2, 90, Math.min(24, Math.max(9, k.size[0] >> 1))); this.land(a, b, { up: 12 + k.size[1] / 2, pitch: -0.5 }) } this.stamp(k.id) })
+  }
+  // --- Photos ---
+  photoMode() { ui.photo = !ui.photo; ui.panel = ''; this.cancel(); this.keys.clear(); this.button = 0; ui.zoom = this.view.camera.aspect < 1 ? 84 : 72; this.view.zoom(null); if (ui.photo) document.exitPointerLock?.(); else this.lock() }
+  zoom(v: number) { ui.zoom = Math.max(18, Math.min(100, v)); this.view.zoom(ui.zoom) }
+  async takePhoto(send = false) {
+    const blob = await this.view.photo(() => this.draw(0)); if (!blob) return; const name = `orbe-${ui.place.normalize('NFD').replace(/ \(.*/, '').replace(/[^\w]+/g, '-').toLowerCase() || 'foto'}.png`, file = new File([blob], name, { type: 'image/png' })
+    if (send) { try { await navigator.share({ files: [file] }) } catch { /* The player closed the list. */ } return }
+    this.give(blob, name); this.note('photoDone'); this.sound.tick()
+  }
+  private give(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
   importKit(text: string) { const k = readKit(text, this.newId()); if (!k) { this.note('kitBad'); return } this.own.push(k); this.listKits(); this.note('kitSaved'); void this.save() }
   removeKit(id: string) { this.own = this.own.filter(k => k.id !== id); if (this.building?.kit.id === id) this.dropBuilding(); this.listKits(); void this.save() }
   private begin(b: Building) { this.building = b; b.check(this.world); this.align(); this.stepInfo() }
@@ -252,6 +276,7 @@ export class Session {
   }
   /** See-through blocks for the current tool. Drawn again only when something changed. */
   private ghosts() {
+    if (ui.photo) { if (this.ghostKey !== 'photo') { this.ghostKey = 'photo'; this.view.showGhost([]) } this.view.aim(null); return }
     const h = ui.playing && !ui.panel ? this.hit() : null, v = this.view; let key = '', list: (readonly [number, number, number, number, boolean?])[] = [], aim: { x: number; y: number; z: number } | null = null
     if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) list = this.both(moved(s.m, s.x, s.y, s.z)) }
     else if (ui.tool === 'part') { const r = this.room(); key = r ? `p${r.key}` : ''; if (r && key !== this.ghostKey) list = this.both(r.cells).filter(c => c[3]) }
@@ -267,16 +292,17 @@ export class Session {
     addEventListener('blur', () => { k.clear(); this.button = 0 }); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save(true) }); addEventListener('pagehide', () => void this.save(true))
     document.addEventListener('pointerlockchange', () => { ui.locked = document.pointerLockElement === c; this.button = 0; k.clear() }); document.addEventListener('pointerlockerror', () => this.noLock())
     c.addEventListener('contextmenu', e => e.preventDefault())
-    addEventListener('wheel', e => { if (ui.panel || !ui.playing) return; this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })
+    addEventListener('wheel', e => { if (ui.panel || !ui.playing) return; if (ui.photo) { this.zoom(ui.zoom * (e.deltaY < 0 ? 0.92 : 1.08)); return } this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })
     let down: { x: number; y: number; moved: boolean; b: number } | null = null
     if (!touch) {
       c.addEventListener('mousedown', e => {
         if (ui.panel || !ui.playing) return; e.preventDefault(); this.sound.wake()
+        if (ui.photo) { down = { x: e.clientX, y: e.clientY, moved: true, b: 0 }; return }
         if (ui.locked) { if (e.button === 1) { this.pick(); return } this.button = e.button === 2 ? 2 : 1; this.buttonAt = performance.now(); this.wait = 0.28; this.act(e.button === 2 ? 'place' : 'remove') }
         else if (ui.noLock) { this.cursor = [e.clientX, e.clientY]; down = { x: e.clientX, y: e.clientY, moved: false, b: e.button } } else this.lock()
       })
       addEventListener('mousemove', e => {
-        if (ui.locked) { this.look(e.movementX, e.movementY); return } if (!ui.noLock) return; this.cursor = [e.clientX, e.clientY]
+        if (ui.locked) { this.look(e.movementX, e.movementY); return } if (!ui.noLock && !ui.photo) return; this.cursor = [e.clientX, e.clientY]
         if (down) { if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true; if (down.moved) this.look(-e.movementX * 1.6, -e.movementY * 1.6) }
       })
       addEventListener('mouseup', () => { this.button = 0; if (down && !down.moved) { if (down.b === 1) this.pick(); else this.act(down.b === 2 ? 'place' : 'remove') } down = null })
@@ -286,21 +312,22 @@ export class Session {
       const code = e.code
       if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo() } if (code === 'KeyY') { e.preventDefault(); this.redo() } return }
       if (!ui.playing) return
-      if (code === 'Escape') { if (ui.asking) ui.asking = ''; else if (ui.panel) this.show(ui.panel); else this.cancel(); return }
+      if (code === 'Escape') { if (ui.share) ui.share = null; else if (ui.photo) this.photoMode(); else if (ui.asking) ui.asking = ''; else if (ui.panel) this.show(ui.panel); else this.cancel(); return }
       if (code === 'KeyM' || code === 'KeyT' || code === 'KeyU' || code === 'KeyH') { this.show(({ KeyM: 'map', KeyT: 'materials', KeyU: 'kits', KeyH: 'help' } as const)[code]); return }
-      if (ui.panel) return; k.add(code)
+      if (ui.panel || ui.share) return; k.add(code)
       if (code === 'Space' || code.startsWith('Arrow') || code === 'Tab') e.preventDefault(); if (e.repeat) return
+      if (ui.photo) { if (code === 'KeyP') this.photoMode(); if (code === 'Enter') void this.takePhoto(); return }
       if (/^Digit[1-9]$/.test(code)) { ui.slot = Number(code[5]) - 1; this.ghostKey = '' }
-      const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), Tab: () => this.show('parts'), Digit0: () => this.mirrorMode(), KeyP: () => { ui.set.measure = !ui.set.measure }, Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
+      const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), Tab: () => this.show('parts'), Digit0: () => this.mirrorMode(), KeyP: () => this.photoMode(), Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
     })
     addEventListener('keyup', e => k.delete(e.code))
   }
   look(dx: number, dy: number) { const p = this.player, s = 0.0023 * ui.set.mouse; p.yaw -= dx * s; p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - dy * s)); this.looked += Math.abs(dx) + Math.abs(dy) }
   private touches() {
-    const c = this.canvas; let id = -1, x = 0, y = 0, sx = 0, sy = 0, moved = false, timer = 0
-    c.addEventListener('pointerdown', e => { if (ui.panel || !ui.playing) return; this.sound.wake(); if (id >= 0) return; id = e.pointerId; x = sx = e.clientX; y = sy = e.clientY; moved = false; clearTimeout(timer); timer = window.setTimeout(() => { if (id >= 0 && !moved) { this.cursor = [x, y]; this.act('remove'); moved = true; navigator.vibrate?.(15) } }, 420) })
-    addEventListener('pointermove', e => { if (e.pointerId !== id) return; if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) moved = true; if (moved) this.look((e.clientX - x) * -2.2, (e.clientY - y) * -2.2); this.cursor = [e.clientX, e.clientY]; x = e.clientX; y = e.clientY })
-    const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; clearTimeout(timer); if (!moved && e.type === 'pointerup') { this.cursor = [e.clientX, e.clientY]; this.act('place') } }; addEventListener('pointerup', up); addEventListener('pointercancel', up)
+    const c = this.canvas; let id = -1, x = 0, y = 0, sx = 0, sy = 0, moved = false, timer = 0, pinch: [number, number, number, number] | null = null
+    c.addEventListener('pointerdown', e => { if (ui.panel || !ui.playing) return; this.sound.wake(); if (id >= 0) { if (ui.photo) pinch = [e.clientX, e.clientY, 0, e.pointerId]; return } id = e.pointerId; x = sx = e.clientX; y = sy = e.clientY; moved = false; clearTimeout(timer); timer = window.setTimeout(() => { if (id >= 0 && !moved && !ui.photo && !ui.set.aim) { this.cursor = [x, y]; this.act('remove'); moved = true; navigator.vibrate?.(15) } }, 420) })
+    addEventListener('pointermove', e => { if (pinch && (e.pointerId === id || e.pointerId === pinch[3])) { if (e.pointerId === id) { x = e.clientX; y = e.clientY } else { pinch[0] = e.clientX; pinch[1] = e.clientY } const d = Math.hypot(x - pinch[0], y - pinch[1]); if (pinch[2]) this.zoom(ui.zoom * pinch[2] / d); pinch[2] = d; moved = true; return } if (e.pointerId !== id) return; if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) moved = true; if (moved) this.look((e.clientX - x) * -2.2, (e.clientY - y) * -2.2); this.cursor = ui.set.aim ? null : [e.clientX, e.clientY]; x = e.clientX; y = e.clientY })
+    const up = (e: PointerEvent) => { if (pinch) { pinch = null; id = -1; clearTimeout(timer); return } if (e.pointerId !== id) return; id = -1; clearTimeout(timer); if (!moved && e.type === 'pointerup' && !ui.photo && !ui.set.aim) { this.cursor = [e.clientX, e.clientY]; this.act('place') } }; addEventListener('pointerup', up); addEventListener('pointercancel', up)
   }
 
   // --- Every frame ---
@@ -319,11 +346,13 @@ export class Session {
     if (this.days >= 1) { const n = Math.floor(this.days); this.days -= n; ui.day = (ui.day - 1 + n) % 365 + 1 }
     this.view.year(ui.set.seasons ? ui.day + this.days : null)
     this.stream.update(p.x, p.z); this.ghosts()
-    const eye = { x: p.x, y: p.eyeY, z: p.z, yaw: p.yaw, pitch: p.pitch }, under = isWater(this.world.get(Math.floor(p.x), Math.floor(eye.y + 0.1), Math.floor(p.z)))
-    this.view.frame(eye, dt, sunAt(p.x, p.z, this.hours % 24, ui.day), this.sky, under); this.moveLabels()
+    this.draw(dt); this.moveLabels()
     if (now > this.slowAt) { this.slowAt = now + 500; this.slow(now) }
     if (now > this.saveAt) { this.saveAt = now + 2000; if (this.unsaved.size || this.whole || now % 10000 < 2000) void this.save() }
   }
+  private draw(dt: number) { const p = this.player, eye = { x: p.x, y: p.eyeY, z: p.z, yaw: p.yaw, pitch: p.pitch }, under = isWater(this.world.get(Math.floor(p.x), Math.floor(eye.y + 0.1), Math.floor(p.z))); this.view.frame(eye, dt, sunAt(p.x, p.z, this.hours % 24, ui.day), this.sky, under) }
+  /** Buttons of the touch screen with the aim in the middle. */
+  aimMode() { ui.set.aim = !ui.set.aim; this.cursor = null; this.ghostKey = '' }
   private slow(now: number) {
     const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
     this.watchBuilding(); ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
@@ -345,7 +374,7 @@ export class Session {
     const c = this.view.camera, p = this.player, m = c.matrixWorldInverse.elements, f = 1 / Math.tan(c.fov * Math.PI / 360)
     const used: [number, number][] = []
     for (const l of this.labels) {
-      let dx = l.x - p.x; dx -= Math.round(dx / 16384) * 16384; const dy = l.y - p.eyeY, dz = l.z - p.z, X = m[0]! * dx + m[4]! * dy + m[8]! * dz, Y = m[1]! * dx + m[5]! * dy + m[9]! * dz, Z = m[2]! * dx + m[6]! * dy + m[10]! * dz, d = Math.hypot(dx, dz), sx = (X / -Z * f / c.aspect * 0.5 + 0.5) * innerWidth, sy = (0.5 - Y / -Z * f * 0.5) * innerHeight, show = Z < -1 && d < 460 && !ui.panel && !used.some(u => Math.abs(u[0] - sx) < 110 && Math.abs(u[1] - sy) < 24)
+      let dx = l.x - p.x; dx -= Math.round(dx / 16384) * 16384; const dy = l.y - p.eyeY, dz = l.z - p.z, X = m[0]! * dx + m[4]! * dy + m[8]! * dz, Y = m[1]! * dx + m[5]! * dy + m[9]! * dz, Z = m[2]! * dx + m[6]! * dy + m[10]! * dz, d = Math.hypot(dx, dz), sx = (X / -Z * f / c.aspect * 0.5 + 0.5) * innerWidth, sy = (0.5 - Y / -Z * f * 0.5) * innerHeight, show = Z < -1 && d < 460 && !ui.panel && !ui.photo && !used.some(u => Math.abs(u[0] - sx) < 110 && Math.abs(u[1] - sy) < 24)
       l.el.style.display = show ? '' : 'none'; if (show) { used.push([sx, sy]); l.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px)`; l.el.style.opacity = String(Math.min(1, (460 - d) / 120) * Math.min(1, d / 30)) }
     }
   }

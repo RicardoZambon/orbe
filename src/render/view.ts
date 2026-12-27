@@ -30,7 +30,7 @@ export class View {
   readonly rain: Rain; quality: Quality = QUALITY.medium; private lampsAt = 0; private lampList: number[][] = []; time = 0; light = 1
   readonly info = { draws: 0, triangles: 0 }
 
-  constructor(canvas: HTMLCanvasElement, readonly world: World, readonly stream: Stream, blocks: T.DataArrayTexture) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly world: World, readonly stream: Stream, blocks: T.DataArrayTexture) {
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.gl.autoClear = false; this.gl.info.autoReset = false; this.gl.outputColorSpace = T.LinearSRGBColorSpace; this.gl.sortObjects = true
     const quads = 60000, idx = new Uint32Array(quads * 6); for (let i = 0; i < quads; i++) idx.set([0, 1, 2, 0, 2, 3].map(v => v + i * 4), i * 6)
     this.index = new T.BufferAttribute(idx, 1)
@@ -60,7 +60,15 @@ export class View {
     if (q.shadow) { const d = new T.DepthTexture(q.shadow, q.shadow, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; this.shadow = new T.WebGLRenderTarget(q.shadow, q.shadow, { depthTexture: d, stencilBuffer: false }) }
     this.U.uShadowSize!.value = q.shadow || 1; this.resize()
   }
-  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio, this.quality.scale)); this.gl.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 84 : 72; this.camera.updateProjectionMatrix() }
+  /** Angle of view for photos, or null for the normal one. */
+  private lens: number | null = null
+  zoom(v: number | null) { this.lens = v; this.resize() }
+  /** Draws one large picture without the marks of the tools. */
+  photo(draw: () => void): Promise<Blob | null> {
+    const w = innerWidth, h = innerHeight, k = Math.max(1, Math.min(4, 2400 / Math.max(w, h))), was = [this.over.visible, this.gl.getPixelRatio()] as const
+    this.gl.setPixelRatio(k); this.gl.setSize(w, h, false); this.box.visible = false; draw(); const out = new Promise<Blob | null>(ok => this.canvas.toBlob(ok, 'image/png')); this.gl.setPixelRatio(was[1]); this.gl.setSize(w, h, false); return out
+  }
+  resize() { const w = innerWidth, h = innerHeight; this.gl.setPixelRatio(Math.min(devicePixelRatio, this.quality.scale)); this.gl.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = this.lens ?? (w < h ? 84 : 72); this.camera.updateProjectionMatrix() }
 
   // --- Pieces of the world ---
   private geometry(m: Mesh, size: number, y0: number, y1: number, grow: number): T.BufferGeometry {

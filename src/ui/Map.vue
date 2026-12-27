@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { allCells } from '../game/model.ts'
 import type { Place } from '../game/places.ts'
 import { latOf, lonOf } from '../world/geo.ts'
 import { Globe } from './globe.ts'
+import { drawKit } from './iso.ts'
 import { t, ui, type Session } from './session.ts'
 const p = defineProps<{ s: Session; early: HTMLImageElement; lon: number }>()
+const giftArt = (el: unknown) => { const k = ui.gift; if (el instanceof HTMLCanvasElement && k && el.dataset.k !== k.id) { el.dataset.k = k.id; drawKit(el, allCells(k), k.size) } }
 const canvas = ref<HTMLCanvasElement>(), names = ref<HTMLElement>(), q = ref(''), at = ref(0), spot = reactive({ on: false, lat: 0, lon: 0, name: '', x: 0, y: 0 }), me = reactive({ x: 0, y: 0, on: false })
 let globe: Globe
 const name = (v: Place) => v[ui.set.lang === 'pt' ? 1 : 2], found = computed(() => p.s.places.search(q.value))
@@ -38,6 +41,7 @@ onBeforeUnmount(() => globe.close())
     <div v-if="spot.on && spot.name" class="pin" :style="{ transform: `translate(${spot.x}px,${spot.y}px)` }"><button class="main" @click="go">{{ t('land') }}<small>{{ spot.name }}</small></button></div>
     <div class="side">
       <h1>Orbe</h1><p class="tag">{{ t('tagline') }}</p>
+      <section v-if="ui.gift" class="gift"><canvas :ref="giftArt" width="240" height="170" /><div><h2>{{ t('giftTitle') }}</h2><p>{{ ui.gift.name[ui.set.lang] }}</p><div class="row"><button class="main" @click="s.keepGift(true)">{{ t('giftBuild') }}</button><button @click="s.keepGift(false)">{{ t('giftKeep') }}</button></div></div></section>
       <div class="find">
         <input v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search')" @keydown.enter="enter" @keydown.down.prevent="at = Math.min(at + 1, found.length - 1)" @keydown.up.prevent="at = Math.max(0, at - 1)">
         <ul v-if="q"><li v-for="(v, i) in found" :key="i"><button :class="{ on: i === at }" @click="choose(v)">{{ name(v) }}</button></li><li v-if="!found.length" class="none">{{ t('none') }}</li></ul>
