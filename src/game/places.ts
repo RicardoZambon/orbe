@@ -9,7 +9,8 @@ export class Places {
   search(text: string, most = 8): Place[] {
     const q = plain(text.trim()); if (!q) return []
     const hits: [number, Place][] = []; this.keys.forEach((k, i) => { const at = Math.min(...k.map(n => { const p = n.indexOf(q); return p < 0 ? 99 : n === q ? 0 : p === 0 ? 1 : n[p - 1] === ' ' ? 2 : 4 })); if (at < 99) hits.push([at * 6 + this.list[i]![5] + (this.list[i]![0] === 'c' ? 0.5 : 0), this.list[i]!]) })
-    return hits.sort((a, b) => a[0] - b[0]).slice(0, most).map(h => h[1])
+    // An island and a country with one name are one answer.
+    const out: Place[] = []; for (const [, p] of hits.sort((a, b) => a[0] - b[0])) { if (out.length === most) break; if (!out.some(o => o[2] === p[2] && o[0] !== p[0] && distance(o[3], o[4], p[3], p[4]) < 300)) out.push(p) } return out
   }
   /** Nearest places, with the distance in real kilometres. */
   near(x: number, z: number, kinds: string, most: number, far: number): { p: Place; km: number }[] {

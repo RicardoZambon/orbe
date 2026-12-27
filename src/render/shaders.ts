@@ -80,7 +80,7 @@ ${LIGHTING}
 vec3 season(vec3 a, vec3 cell, float open) {
   int what = int(uReact[int(vLayer + 0.5) / 2] + 0.5); if (what == 0 || uYear.x > 2.0) return a;
   vec3 w = vCell + vLocal; vec4 s = texture(tSeason, w.xz / vec2(16384.0, 12032.0)); float side = s.a * 2.0 - 1.0, r = h21(cell) - 0.5, winter = uYear.x * side, fall = uYear.y * side, l = dot(a, vec3(0.3, 0.55, 0.15));
-  if (what == 2 || what > 5) {
+  if (what == 2 || what == 6 || what == 7) {
     vec3 green = what == 2 ? a : l * vec3(0.72, 1.02, 0.4); if (what == 7) a = mix(a, green, s.g); if (what == 6) a = mix(a, green, s.g * (1.0 - smoothstep(0.45, 0.8, -fall)));
     float big = h21(floor(w / 7.0) + 3.0); vec3 warm = mix(vec3(1.9, 0.85, 0.22), vec3(1.75, 1.35, 0.25), big) * (l * 0.95 + 0.03);
     a = mix(a, warm, s.g * smoothstep(0.5, 0.86, fall + r * 0.3)); a = mix(a, l * vec3(1.12, 0.95, 0.75) * 0.8, s.g * smoothstep(0.35, 0.75, winter + r * 0.2) * 0.85); a = mix(a, a * vec3(1.12, 1.16, 0.86), s.g * smoothstep(0.6, 0.95, -fall) * float(what == 2));
@@ -92,7 +92,7 @@ vec3 season(vec3 a, vec3 cell, float open) {
   if (s.r > 0.03) {
     float k = s.r + clamp((w.y - 72.0) / 130.0, 0.0, 0.4), snow = smoothstep(0.0, 0.16, winter - (1.0 - k * 1.25) + r * 0.12) * open;
     if (what > 3 && what < 6 && snow > 0.55) discard;
-    float top = vNormal.y > 0.3 ? 1.0 : vNormal.y > -0.1 && what > 1 ? smoothstep(0.7, 0.8, fract(w.y - 0.001) + r * 0.3) * 0.9 : 0.0; a = mix(a, vec3(0.8, 0.86, 0.93) * (0.86 + l * 0.35), snow * top);
+    float top = vNormal.y > 0.3 ? 1.0 : vNormal.y > -0.1 && what > 1 && what < 8 ? smoothstep(0.7, 0.8, fract(w.y - 0.001) + r * 0.3) * 0.9 : 0.0; a = mix(a, vec3(0.8, 0.86, 0.93) * (0.86 + l * 0.35), snow * top * (what == 8 ? 0.35 + 0.5 * step(0.0, h21(cell * 1.7 + 5.0) - 0.45) : 1.0));
   }
   return a;
 }

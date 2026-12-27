@@ -204,7 +204,7 @@ export class Session {
     const tan = Math.tan(this.view.camera.fov * Math.PI / 360), x = (this.cursor[0] / innerWidth * 2 - 1) * tan * this.view.camera.aspect, y = (1 - this.cursor[1] / innerHeight * 2) * tan, l = Math.hypot(x, y, 1), sp = Math.sin(p.pitch), cp = c, dy = (y * cp + sp) / l, dz = (y * sp - cp) / l, dx = x / l, s = Math.sin(p.yaw), k = Math.cos(p.yaw)
     return [dx * k + dz * s, dy, -dx * s + dz * k]
   }
-  private hit(): Hit | null { const p = this.player, [a, b, c] = this.dir(); return this.world.ray(p.x, p.eyeY, p.z, a, b, c, REACH) }
+  private hit(): Hit | null { const p = this.player, [a, b, c] = this.dir(); return this.world.ray(p.x, p.eyeY, p.z, a, b, c, ui.tool === 'block' && !this.placing ? REACH : 96) }
   /** First missing piece of the kit on the view line, if nothing solid is before it. */
   private piece(): Cell | null {
     const b = this.building; if (!b || b.done) return null
@@ -251,23 +251,23 @@ export class Session {
     if (!repeat) this.stroke = false
     if (this.placing) { if (!repeat) this.startKit(); return }
     if (kind === 'place') { const c = this.piece(); if (c) { if (this.history.apply([c], repeat && this.stroke)) { this.sound.place(); this.stroke = true } this.watchBuilding(); return } if (repeat && this.building) return; if (touch && ui.lesson === 3) { this.note('tapPiece'); return } }
-    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const cells = this.both(moved(s.m, s.x, s.y, s.z)); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note(touch ? 'pastedT' : 'pasted', { n }); this.sound.place() } return }
+    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (!s) this.note('tooFar'); else { const cells = this.both(moved(s.m, s.x, s.y, s.z)); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note(touch ? 'pastedT' : 'pasted', { n }); this.sound.place() } return }
     if (ui.tool === 'part') {
-      if (repeat) return; const r = this.room(); if (!r) return
+      if (repeat) return; const r = this.room(); if (!r) { this.note('tooFar'); return }
       const cells = this.both(r.cells); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
       if (kind === 'remove') { if (this.history.apply(emptied(this.world, cells.filter(([x, y, z, b]) => b && this.world.get(x, y, z) === b).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(1); return }
       this.grid = r.at; this.ghostKey = ''; if (this.history.apply([...(ui.part === 'floor' ? this.digRoom(r.at) : []), ...cells])) this.sound.place(cells.find(c => c[3])![3]); return
     }
     const h = kind === 'remove' && this.mat() === WATER && ui.tool === 'block' ? this.wetHit() : this.hit()
     if (ui.tool === 'block') {
-      if (!h) return
+      if (!h) { if (!repeat) this.note('tooFar'); return }
       if (kind === 'remove') { if (this.history.apply(isWater(h.b) ? this.both([[h.x, h.y, h.z, 0]]) : emptied(this.world, this.both([[h.x, h.y, h.z, 0]]).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(h.b); return }
       if (this.mat() === WATER) { const n = placeAt(h, WATER, 0, 0, 0), c = poured(this.world, n.x, n.y, n.z); if (this.history.apply(c)) this.sound.splash(); return }
       const n = this.newBlock(h), solidShape = !isPlant(n.b); if (solidShape && this.player.touches(n.x, n.y, n.z) && !this.player.flying) return
       const pair = this.both([[n.x, n.y, n.z, n.b]]); if (pair.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } if (this.history.apply(pair)) this.sound.place(n.b); return
     }
     if (repeat) return
-    if (!this.anchor) { if (!h) return; const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
+    if (!this.anchor) { if (!h) { this.note('tooFar'); return } const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
     if (kind !== this.anchorKind && ui.tool !== 'copy') { this.cancel(); return }
     const e = this.end(), a = this.anchor; if (!e) return
     if (ui.tool === 'copy') { const m = copyOf(this.world, a, [e[0], Math.max(1, a[1] + this.lift), e[2]]), n = allCells(m).length; this.cancel(); if (!n) { this.note('nothing'); return } this.clip = m; ui.hasClip = true; this.note(ui.locked ? 'copiedKit' : 'copied', { n }); ui.tool = 'paste'; this.sound.tick(); return }
@@ -275,7 +275,7 @@ export class Session {
     const b = this.newBlock({ x: a[0], y: a[1], z: a[2], b: 1, t: 0, nx: 0, ny: 1, nz: 0, fy: 0 }).b, n = this.history.apply(kind === 'place' ? this.both(cells.map(c => [...c, b] as const)) : emptied(this.world, this.both(cells.map(c => [...c, 0] as const)).map(c => [c[0], c[1], c[2]] as const))); this.cancel(); this.note('placed', { n }); if (kind === 'place') this.sound.place(b); else this.sound.remove(1)
   }
   private startKit() {
-    const s = this.spot(), k = this.placing!; if (!s) return
+    const s = this.spot(), k = this.placing!; if (!s) { this.note('tooFar'); return }
     const b = new Building(k, { kit: k.id, x: s.x, y: s.y, z: s.z, turns: facing(this.player.yaw) + this.pasteTurn & 3, mirror: this.pasteFlip }); if ([...b.columns()].some(([x, z]) => !this.world.loaded(x, z))) { this.note('far'); return }
     this.cancel(); ui.tool = 'block'; this.history.apply([...b.clearing(this.world), ...this.turf(b)]); this.begin(b); this.sound.tick(); if (ui.lesson === 2) ui.lesson = 3; void this.save()
   }

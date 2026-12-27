@@ -31,5 +31,5 @@ export function seasonMap(climate: (x: number, z: number) => number): Uint8Array
   return out
 }
 const LEAVES = ['leaves', 'hedge'], GRASS = ['meadow', 'savanna', 'steppe', 'moss', 'needles', 'jungle'], TUFT = ['tuft', 'drytuft', 'fern', 'reeds'], BARE = ['glass', 'glassamber', 'glassblue', 'lamp', 'paper', 'water', 'coral', 'coral2', 'kelp']
-/** What the season does with each material, in the order of the pictures: 1 only snow, 2 leaves, 3 grass, 4 small grass, 5 flowers, 6 blossom, 7 autumn leaves, 0 nothing. */
-export const REACT = MATERIALS.map(m => BARE.includes(m.key) ? 0 : LEAVES.includes(m.key) ? 2 : GRASS.includes(m.key) ? 3 : TUFT.includes(m.key) ? 4 : m.key === 'blossom' ? 6 : m.key === 'autumn' ? 7 : m.group === 'plant' ? 5 : 1)
+/** What the season does with each material, in the order of the pictures: 1 only snow, 2 leaves, 3 grass, 4 small grass, 5 flowers, 6 blossom, 7 autumn leaves, 8 what people build with, 0 nothing. */
+export const REACT = MATERIALS.map(m => BARE.includes(m.key) ? 0 : LEAVES.includes(m.key) ? 2 : GRASS.includes(m.key) ? 3 : TUFT.includes(m.key) ? 4 : m.key === 'blossom' ? 6 : m.key === 'autumn' ? 7 : m.group === 'plant' ? 5 : ['wood', 'wall', 'roof'].includes(m.group) ? 8 : 1)
