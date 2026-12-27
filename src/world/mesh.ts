@@ -9,7 +9,7 @@ const SLOT = new Uint8Array(128); MATERIALS.forEach((m, i) => { SLOT[m.id] = i }
 const RINGS = new Uint8Array(128); for (const m of MATERIALS) RINGS[m.id] = m.side === 'rings' ? 1 : 0
 const UNDER = new Uint8Array(128); for (const m of MATERIALS) UNDER[m.id] = m.side && m.side !== 'rings' ? MATERIALS.find(o => o.key === m.side)!.id : m.id
 /** Sides: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z. From 6: slopes. */
-export const layerOf = (mat: number, side: number) => side === 2 ? SLOT[mat]! * 2 : side === 3 ? SLOT[UNDER[mat]!]! * 2 + (RINGS[mat] || UNDER[mat] === mat ? 0 : 0) : SLOT[mat]! * 2 + 1
+export const layerOf = (mat: number, side: number) => side === 2 ? SLOT[mat]! * 2 : side === 3 ? SLOT[UNDER[mat]!]! * 2 : SLOT[mat]! * 2 + 1
 
 export class Builder {
   a = new Int16Array(4096 * 4); b = new Uint8Array(4096 * 4); n = 0
@@ -24,7 +24,8 @@ const SHADE = [118, 168, 212, 255]
 /** Axis of the face, and the two axes along it. The order makes the front side turn outwards. */
 const FACE: [axis: number, u: number, v: number, sign: number][] = [[0, 2, 1, 1], [0, 2, 1, -1], [1, 0, 2, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 0, 1, -1]]
 const STEP = [1, PP, P]
-const kindOf = (b: number) => lightOf(b) ? 1 : 0
+const kindOf = (b: number) => lightOf(b) ? 1 : glassy(b) ? 4 : 0
+const glassy = (b: number) => { const m = matOf(b); return m >= 59 && m <= 61 }
 /** Glass and water hide only the faces towards the same material. */
 const covers = (other: number, b: number) => opaque(other) || (other !== 0 && matOf(other) === matOf(b) && shapeOf(other) === 0)
 
@@ -63,8 +64,8 @@ export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number): S
         const c = [key & 3, key >> 2 & 3, key >> 4 & 3, key >> 6 & 3], sk = [key >> 8 & 7, key >> 11 & 7, key >> 14 & 7, key >> 17 & 7]
         const layer = layerOf(matOf(b), side), kind = kindOf(b), a0 = (d + (sign > 0 ? 1 : 0)) * 16, us = [i, i + w, i + w, i], vs = [j, j, j + h, j + h]
         // Turn the diagonal so that the shade is even, and the order so that the face looks outwards.
-        const first = c[0]! + c[2]! + (sk[0]! + sk[2]!) / 8 < c[1]! + c[3]! + (sk[1]! + sk[3]!) / 8 ? 1 : 0, back = (side === 0 || side === 2 || side === 5)
-        for (let q = 0; q < 4; q++) { const n = back ? (first + 4 - q) & 3 : (first + q) & 3, p = [0, 0, 0]; p[ax] = a0; p[u] = us[n]! * 16; p[v] = vs[n]! * 16; out.v(p[0]!, p[1]!, p[2]!, layer, side, SHADE[c[n]!]!, sk[n]! * 36, kind) }
+        const first = c[0]! + c[2]! + (sk[0]! + sk[2]!) / 8 < c[1]! + c[3]! + (sk[1]! + sk[3]!) / 8 ? 1 : 0, into = kind === 4 ? wet : out, back = (side === 0 || side === 2 || side === 5)
+        for (let q = 0; q < 4; q++) { const n = back ? (first + 4 - q) & 3 : (first + q) & 3, p = [0, 0, 0]; p[ax] = a0; p[u] = us[n]! * 16; p[v] = vs[n]! * 16; into.v(p[0]!, p[1]!, p[2]!, layer, side, SHADE[c[n]!]!, sk[n]! * 36, kind) }
         i += w
       }
     }
@@ -75,17 +76,17 @@ export function meshSection(blocks: Uint16Array, tops: Uint8Array, s: number): S
     const shape = shapeOf(b)
     if (isWater(b)) { water(wet, blocks, at, x, y, z); continue }
     if (shape === 0) continue
-    const sky = light(at), kind = kindOf(b), mat = matOf(b), X = x * 16, Y = y * 16, Z = z * 16
+    const sky = light(at), kind = kindOf(b), into = kind === 4 ? wet : out, mat = matOf(b), X = x * 16, Y = y * 16, Z = z * 16
     if (shape === Shape.plant) { cross(out, X, Y, Z, layerOf(mat, 0), sky); continue }
     // Blocks around make the shape a little darker near walls and floors.
     let near = 0; for (let k = 0; k < 6; k++) if (opaque(blocks[at + STEP[FACE[k]![0]]! * FACE[k]![3]]!)) near++
     const shade = 255 - near * 13
-    if (shape === Shape.slope) { slope(out, blocks, at, X, Y, Z, turnOf(b), mat, shade, sky, kind); continue }
+    if (shape === Shape.slope) { slope(into, blocks, at, X, Y, Z, turnOf(b), mat, shade, sky, kind); continue }
     for (const q of boxesOf(b)) for (let side = 0; side < 6; side++) {
       const [ax, u, v, sign] = FACE[side]!, face = sign > 0 ? q[ax + 3]! : q[ax]!
       if ((face === 0 || face === 16) && opaque(blocks[at + STEP[ax]! * sign]!)) continue
       const back = side === 0 || side === 2 || side === 5, us = [q[u]!, q[u + 3]!, q[u + 3]!, q[u]!], vs = [q[v]!, q[v]!, q[v + 3]!, q[v + 3]!], o = [X, Y, Z]
-      for (let k = 0; k < 4; k++) { const n = back ? (4 - k) & 3 : k, p = [0, 0, 0]; p[ax] = o[ax]! + face; p[u] = o[u]! + us[n]!; p[v] = o[v]! + vs[n]!; out.v(p[0]!, p[1]!, p[2]!, layerOf(mat, side), side, shade, sky, kind) }
+      for (let k = 0; k < 4; k++) { const n = back ? (4 - k) & 3 : k, p = [0, 0, 0]; p[ax] = o[ax]! + face; p[u] = o[u]! + us[n]!; p[v] = o[v]! + vs[n]!; into.v(p[0]!, p[1]!, p[2]!, layerOf(mat, side), side, shade, sky, kind) }
     }
   }
   return { solid: out.done(), water: wet.done() }

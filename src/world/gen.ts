@@ -21,7 +21,7 @@ export function growTree(kind: Tree, x: number, y: number, z: number, put: Put) 
   switch (kind) {
     case 'jungle': { const h = 7 + Math.floor(r(1) * 8), big = h > 11; log(h, M.trunk!); if (big) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(x + i!, y + 1, z + j!, block(M.trunk!, Shape.slope, i === 1 ? 3 : i === -1 ? 1 : j === 1 ? 0 : 2)); ball(x, y + h, z, big ? 4.3 : 3, big ? 2 : 1.8, M.canopy!); if (big) ball(x + (r(2) < 0.5 ? 2 : -2), y + h - 3, z + (r(3) < 0.5 ? 1 : -1), 2.1, 1.2, M.canopy!); break }
     case 'oak': case 'autumn': case 'blossom': { const h = 4 + Math.floor(r(1) * 3), m = kind === 'oak' ? M.leaves! : kind === 'autumn' ? M.autumn! : M.blossom!; log(h, M.trunk!); ball(x, y + h + 1, z, 2.6 + r(2) * 0.8, 2.1 + r(3) * 0.5, m); break }
-    case 'birch': { const h = 5 + Math.floor(r(1) * 3); log(h, M.birch!); ball(x, y + h, z, 2, 2.6, r(2) < 0.3 ? M.autumn! : M.leaves!); break }
+    case 'birch': { const h = 5 + Math.floor(r(1) * 3); log(h, M.birch!); ball(x, y + h, z, 2, 2.6, M.leaves!); break }
     case 'spruce': case 'frosted': {
       const h = 7 + Math.floor(r(1) * 6), m = kind === 'spruce' ? M.spruce! : M.frosted!; log(h - 1, M.pine!)
       for (let k = 2; k <= h + 1; k++) { const w = k > h ? 0 : ((h - k) % 3) * 0.7 + (h - k) * 0.24 + 0.6; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (i * i + j * j <= w * w + 0.3) put(x + i, y + k, z + j, m) }
@@ -48,15 +48,17 @@ export function treeAt(e: Earth, tx: number, tz: number, c: Column): { x: number
   return c.w || chance >= c.tree || !c.kind ? null : { x, z }
 }
 
-export type ChunkData = { cx: number; cz: number; sections: Section[] }
+/** `low` is the lowest ground of the chunk. Everything below is buried. */
+export type ChunkData = { cx: number; cz: number; sections: Section[]; low: number }
 const col = newColumn()
 /** All blocks of a chunk, from the data and the seed only. */
 export function generate(e: Earth, cx: number, cz: number): ChunkData {
+  let low = TOP
   const buf: (Uint16Array | null)[] = Array(SECTIONS).fill(null), X = cx * CS, Z = cz * CS
   const set = (i: number, y: number, k: number, b: number) => { (buf[y >> 5] ??= new Uint16Array(SV))[i + k * CS + (y & 31) * 1024] = b }
   const get = (i: number, y: number, k: number) => buf[y >> 5]?.[i + k * CS + (y & 31) * 1024] ?? 0
   for (let k = 0; k < CS; k++) for (let i = 0; i < CS; i++) {
-    const x = X + i, z = Z + k, c = e.column(x, z, col), { y, w } = c, band = Math.floor(noise(x, z, 64, 21) * 4)
+    const x = X + i, z = Z + k, c = e.column(x, z, col), { y, w } = c, band = Math.floor(noise(x, z, 64, 21) * 4); if (y < low) low = y
     for (let h = 0; h <= y; h++) {
       let b = h > y - 1 ? c.top : h > y - 4 ? c.under : c.rock
       if (b === M.redrock) { const s = (h + band + 64) % 11; if (s < 2) b = M.limestone!; else if (s === 6) b = M.terracotta! }
@@ -89,6 +91,6 @@ export function generate(e: Earth, cx: number, cz: number): ChunkData {
   }
   const put: Put = (x, y, z, b, force) => { const i = x - X, k = z - Z; if (i < 0 || k < 0 || i > 31 || k > 31 || y >= TOP) return; const o = get(i, y, k); if (o === 0 || (o & 0x780) === Shape.plant << 7 || (force && o !== WATER)) set(i, y, k, b) }
   for (let tz = (Z >> 2) - 2; tz <= (Z >> 2) + 9; tz++) for (let tx = (X >> 2) - 2; tx <= (X >> 2) + 9; tx++) { const t = treeAt(e, tx, tz, col); if (t) growTree(col.kind, t.x, col.y, t.z, put) }
-  return { cx, cz, sections: buf.map(s => s ? shrink(s) : 0) }
+  return { cx, cz, sections: buf.map(s => s ? shrink(s) : 0), low }
 }
 export function shrink(s: Uint16Array): Section { const a = s[0]!; for (let i = 1; i < SV; i++) if (s[i] !== a) return s; return a }

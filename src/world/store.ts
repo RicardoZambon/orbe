@@ -2,7 +2,7 @@ import { solid, boxesOf, isWater, opaque, lightOf, type Box } from './blocks.ts'
 import { CS, SECTIONS, SV, chunkKey, type ChunkData, type Section } from './gen.ts'
 import { H, TOP, W, wrapX } from './geo.ts'
 
-export type Chunk = { cx: number; cz: number; sections: Section[]; /** Lowest free height above all opaque blocks, for sky light. */ top: Uint8Array; stamp: number }
+export type Chunk = { cx: number; cz: number; sections: Section[]; /** Lowest free height above all opaque blocks, for sky light. */ top: Uint8Array; /** Below this height no block can be seen. */ low: number }
 export type Edit = [x: number, y: number, z: number, b: number]
 const CX = W / CS
 /** The loaded part of the world and all changes of the player. It knows nothing about drawing or saving. */
@@ -15,8 +15,8 @@ export class World {
   onEdit: (key: number) => void = () => {}
 
   add(d: ChunkData): Chunk {
-    const key = chunkKey(d.cx, d.cz), c: Chunk = { cx: d.cx, cz: d.cz, sections: d.sections, top: new Uint8Array(CS * CS), stamp: 0 }, e = this.edits.get(key)
-    if (e) for (const [at, b] of e) write(c, at, b)
+    const key = chunkKey(d.cx, d.cz), c: Chunk = { cx: d.cx, cz: d.cz, sections: d.sections, top: new Uint8Array(CS * CS), low: d.low }, e = this.edits.get(key)
+    if (e) for (const [at, b] of e) { write(c, at, b); c.low = Math.min(c.low, (at >> 10) - 1) }
     for (let i = 0; i < CS * CS; i++) retop(c, i)
     this.chunks.set(key, c); this.findLamps(key)
     return c
@@ -36,11 +36,21 @@ export class World {
     const cx = x >> 5, cz = z >> 5, key = chunkKey(cx, cz), c = this.chunks.get(key), i = x & 31, k = z & 31, at = i + k * 32 + y * 1024
     if (!c) return -1
     const old = this.get(x, y, z); if (old === b) return -1
-    write(c, at, b); retop(c, i + k * 32)
+    const was = c.top[i + k * 32]!
+    write(c, at, b); retop(c, i + k * 32); c.low = Math.min(c.low, y - 1)
     let e = this.edits.get(key); if (!e) this.edits.set(key, e = new Map()); e.set(at, b)
     if (lightOf(old) || lightOf(b)) this.findLamps(key)
-    this.touch(cx, cz, y, i, k); this.onEdit(key)
+    this.touch(cx, cz, y, i, k)
+    // A new roof, or a hole in one, changes the light of everything below.
+    const now = c.top[i + k * 32]!; if (now !== was) for (let h = Math.max(was, now) >> 5; h >= Math.min(was, now) - 14 >> 5 && h >= 0; h--) if (h !== y >> 5 && h < SECTIONS) this.touch(cx, cz, h * 32 + 16, i, k)
+    this.onEdit(key)
     return old
+  }
+  /** Changes a block even where the land is not loaded. Undo needs this. */
+  put(x: number, y: number, z: number, b: number) {
+    if (this.loaded(x, z)) { this.set(x, y, z, b); return }
+    x = wrapX(x); if (y < 1 || y >= TOP || z < 0 || z >= H) return
+    const key = chunkKey(x >> 5, z >> 5); let e = this.edits.get(key); if (!e) this.edits.set(key, e = new Map()); e.set((x & 31) + (z & 31) * 32 + y * 1024, b); if (lightOf(b)) this.findLamps(key); this.onEdit(key)
   }
   /** Marks every section whose picture can change: also the neighbours of a block on a border. */
   private touch(cx: number, cz: number, y: number, i: number, k: number) {
@@ -50,7 +60,7 @@ export class World {
   /** Loads saved changes into the world. Chunks in view are updated. */
   restore(key: number, pairs: ArrayLike<number>) {
     const e = this.edits.get(key) ?? new Map<number, number>(), c = this.chunks.get(key); this.edits.set(key, e)
-    for (let n = 0; n + 1 < pairs.length; n += 2) { const at = pairs[n]!, b = pairs[n + 1]!; if (at < 1024 || at >= TOP * 1024 || b < 0 || b > 65535) continue; e.set(at, b); if (c) { write(c, at, b); retop(c, at & 1023); this.touch(c.cx, c.cz, at >> 10, at & 31, (at >> 5) & 31) } }
+    for (let n = 0; n + 1 < pairs.length; n += 2) { const at = pairs[n]!, b = pairs[n + 1]!; if (at < 1024 || at >= TOP * 1024 || b < 0 || b > 65535) continue; e.set(at, b); if (c) { write(c, at, b); retop(c, at & 1023); c.low = Math.min(c.low, (at >> 10) - 1); this.touch(c.cx, c.cz, at >> 10, at & 31, (at >> 5) & 31) } }
     this.findLamps(key)
   }
   pairs(key: number): number[] { return [...this.edits.get(key) ?? []].flat() }
