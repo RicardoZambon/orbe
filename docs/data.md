@@ -55,7 +55,7 @@ An estimate is never shown as real. The game shows the mark beside the figure.
 
 ## How estimates are made
 
-A missing value is the middle value of countries with the same income level, first in the same region.
+A missing value is the middle value of countries with the same income level. For output, the region must also match.
 Almost 100 countries have estimated public debt. This includes China and Saudi Arabia. A few countries have estimated output, such as North Korea, Eritrea, South Sudan, Taiwan and Yemen.
 
 ## Blocs and tense pairs

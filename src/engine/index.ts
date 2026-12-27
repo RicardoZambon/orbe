@@ -39,8 +39,8 @@ export function targets(w: World, i: number, goal: GoalId, years: number): GoalP
     return [part('perHead', b.perHead, b.perHead * Math.pow(1 + rate / 100, years)), part('unemployment', b.unemployment, Math.max(6, b.unemployment * 0.9), true)]
   }
   if (goal === 'clean') {
-    const s = c.clean / energyUse(c) * 100, reach = 1 - Math.exp(-years / 17)
-    return [part('cleanShare', s, s + (96 - s) * reach * 0.7), part('co2', emissions(c, i), emissions(c, i) * (1 - 0.48 * reach * (b.perHead > 12000 ? 1.25 : 0.2)), true)]
+    const s = c.clean / energyUse(c) * 100, reach = 1 - Math.exp(-years / 17), rich = b.perHead > 12000
+    return [part('cleanShare', s, s + (96 - s) * reach * (rich ? 0.92 : 0.7)), part('co2', emissions(c, i), emissions(c, i) * (1 - 0.48 * reach * (rich ? 1.6 : 0.2)), true)]
   }
   if (goal === 'influence') {
     const now = sumOf(w.why[i]!.influence)
