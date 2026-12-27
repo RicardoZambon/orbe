@@ -120,8 +120,9 @@ void main() {
     c += skyColor(reflect(-v, n)) * f * vLight.y; color = vec4(finish(haze(c, vRel)), min(1.0, t.a + f)); return;
   }
   // Water: calm squares of colour with small moving waves, sky on flat angles, sun sparks.
-  vec2 p = vLocal.xz + mod(vCell.xz, 512.0); vec3 n = vNormal; float far = smoothstep(40.0, 420.0, dist);
-  if (n.y > 0.5) { float e = 0.35, h = wave(p); n = normalize(vec3((h - wave(p + vec2(e, 0))) * 0.11, 1.0, (h - wave(p + vec2(0, e))) * 0.11) * vec3(1.0 - far * 0.6, 1.0, 1.0 - far * 0.6)); }
+  vec2 p = vLocal.xz + mod(vCell.xz, 512.0); vec3 n = vNormal; // Waves smaller than a pixel would make stripes, so they calm down there.
+  vec2 w2 = fwidth(p); float calm = 1.0 - 0.97 * smoothstep(0.25, 1.3, max(w2.x, w2.y));
+  if (n.y > 0.5) { float e = 0.35, h = wave(p); n = normalize(vec3((h - wave(p + vec2(e, 0))) * 0.11, 1.0, (h - wave(p + vec2(0, e))) * 0.11) * vec3(calm, 1.0, calm)); }
   float deep = clamp(vDeep / 6.0, 0.0, 1.0), sh = shadowAt(vNormal);
   vec3 shallow = vec3(0.13, 0.56, 0.55), body = mix(shallow, vec3(0.018, 0.13, 0.25), smoothstep(0.1, 0.95, deep));
   vec3 c = body * (uSky * 0.75 + uSunCol * (0.25 + 0.3 * sh) * max(uLight.y, 0.0));
@@ -164,8 +165,8 @@ precision highp float; in vec3 vRel; flat in vec3 vN; out vec4 color; uniform fl
 ${COMMON}
 void main() {
   float d = length(vRel.xz); vec3 c = (mix(uSky, uHorizon, 0.6) * (0.9 + vN.y * 0.12) + uSunCol * (max(dot(vN, uLight), 0.0) * 0.3 + 0.36)) * mix(1.0, 0.5, uCover);
-  color = vec4(finish(haze(c, vRel * 0.6)), mix(0.82, 0.95, uCover) * (1.0 - smoothstep(uFade * 0.55, uFade, d)));
-}`
+  color = vec4(finish(haze(c, vRel * 0.6)), mix(0.82, 0.95, uCover) * (1.0 - smoothstep(uFade * 0.55, uFade, d)) * mix(1.0, 0.22, smoothstep(4.0, 60.0, -vRel.y)));
+}` // Seen from above, clouds are thin, so that the land stays in sight.
 export const GHOST_VERT = /* glsl */`
 in vec4 aPos; in vec4 aInfo; uniform vec3 uEye; out vec3 vLocal; flat out vec3 vNormal; flat out float vLayer, vSide;
 ${NORMALS}

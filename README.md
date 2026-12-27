@@ -1,53 +1,59 @@
 # Orbe
 
-Lead a real country through the coming years. The other 195 make their own decisions, by the same rules.
+The planet Earth in blocks. Land anywhere, walk, fly and build.
 
-Orbe is a single-player browser game. It starts from public figures for each country: people, output, budget, energy, food, trade and relations. It is a simplified model, **not a forecast**.
+Coasts, mountains, sea floor, climates, lakes, main rivers and names come from open data. Small details are invented, but the same place always looks the same.
+
+Orbe is a single-player browser game, in Portuguese and English. It is one file and needs no network.
 
 ## Play
-
-Open `dist/index.html` in a browser after a build. It is one file and needs no network.
 
 ```
 npm install
 npm run build
 ```
 
-For development, `npm run dev` starts a local server. Node 24 is recommended.
+Then open `dist/index.html` in a browser. A double click is enough, no server is needed. Node 24 is recommended for the build.
 
-## How to play
+1. Click the globe, search for a place, or choose one from the list.
+2. The first time, choose **First house**. It is a short lesson that ends with a finished house.
+3. The world saves by itself in the browser. The menu can write it to a file and read it back.
 
-1. Choose a country on the map or by name. Read its situation.
-2. Choose a goal (prosperity, clean energy, influence, ending hunger) and a length of 10, 20 or 30 years.
-3. The first game shows a short guide.
-4. Run time with the button at the top or the space bar. Keys 1, 2 and 3 set the speed.
-5. Move the budget, start programmes and make agreements. Each decision has a price now and an effect later.
-6. Tap "Why?" beside a value to see its causes.
-7. Keep support above 35%. There is a confidence review every four years.
+### Keys
 
-The game saves by itself in the browser. The menu has three save slots and can write or read a file. It is in Portuguese and English.
+| Key | Action |
+|---|---|
+| W A S D, mouse | Move and look |
+| Space or E, Q | Up (or jump), down |
+| Shift | Faster |
+| F | Fly or walk |
+| Right button, left button | Place, remove |
+| Middle button or G | Pick the block you look at |
+| 1 to 9, wheel | Choose a slot |
+| T, X | All materials, next shape |
+| R, N | Turn, mirror |
+| Z, Y | Undo, redo |
+| B L J K O I | Block, line, floor, wall, hollow box, full box |
+| C, V | Copy, paste |
+| U, Enter | Kits, finish the kit step |
+| M, H, P | Map, help, measurements |
+
+With a tool, the first click marks a corner and the second click builds. The wheel changes the height. The left button does the same, but removes.
+
+On a phone, use the stick to move, drag to look, tap to place and hold to remove.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
+| `npm run check` | **Types, tests and build. Run it before every push.** |
+| `npm run dev` | Starts a local server for development |
 | `npm test` | Runs the unit tests |
-| `npm run typecheck` | Checks the types |
-| `npm run build` | Checks types and writes `dist/index.html` |
-| `npm run sim -- 20 30` | Runs the world without a player: 20 runs of 30 years, in about 30 seconds |
-| `npx tsx src/sim/goals.ts 20 1` | Lets simple automatic players try each goal |
+| `npm run data` | Downloads nothing. Packs the source files again into `src/data` |
 
 ## Documents
 
-- [Design](docs/design.md) and [plan](docs/plan.md)
-- [Data: sources, years, licences and limits](docs/data.md)
-- [All starting figures](docs/figures.md)
-- [Simulation report](docs/simulation.md)
-
-## Fairness
-
-- Same rules for every country.
-- No real politician, party or company appears.
-- Borders come from Natural Earth. They are not a political statement.
-- War is only a failure of diplomacy. Nobody wins one.
-- Estimated figures are marked as estimates.
+- [Design](docs/design.md)
+- [Data: sources, licences, what is real and what is invented](docs/data.md)
+- [Measured speed](docs/speed.md)
+- [Plan and open points](docs/plan.md)

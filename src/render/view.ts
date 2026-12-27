@@ -128,7 +128,7 @@ export class View {
     set('uGlow', lerp3([1.0, 0.42, 0.14], [1.0, 0.9, 0.7], step(0.02, 0.4, y)).map(v => v * step(-0.2, 0.02, y) * (1 - cover * 0.85)))
     set('uSky', lerp3(z2, h2, 0.5).map((v, i) => v * mix(1.25, 0.98, day) + [0.012, 0.018, 0.036][i]! * night)); set('uGround', lerp3([0.012, 0.014, 0.024], [0.27, 0.25, 0.21], day))
     U.uNight!.value = night; U.uWater!.value = under ? 1 : 0; U.uCover!.value = cover; U.uRain!.value = w.rain
-    ;(U.uHaze!.value as T.Vector2).set(mix(1 / 3300, 1 / 900, Math.max(w.rain, w.snow, w.dust * 0.7)) * mix(1, 0.7, step(80, 400, eye.y)), this.quality.far)
+    ;(U.uHaze!.value as T.Vector2).set(mix(1 / 3300, 1 / 900, Math.max(w.rain, w.snow, w.dust * 0.7) * mix(1, 0.15, step(170, 270, eye.y))) * mix(1, 0.6, step(80, 400, eye.y)), this.quality.far)
     U.uCurve!.value = step(170, 560, eye.y) / 9000
     const a = this.time * 0.004; (U.uStars!.value as T.Matrix3).set(Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1)
   }
