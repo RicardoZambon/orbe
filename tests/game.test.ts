@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { block, M, Shape, turned } from '../src/world/blocks.ts'
+import { block, M, Shape, turned, WATER } from '../src/world/blocks.ts'
 import { chunkKey, generate, SV } from '../src/world/gen.ts'
 import { World } from '../src/world/store.ts'
 import { Building } from '../src/game/building.ts'
+import { emptied } from '../src/game/flood.ts'
 import { History } from '../src/game/history.ts'
 import { KITS } from '../src/game/kits.ts'
 import { allCells, copyOf, kitOf, mirrorModel, moved, readKit, turnModel, writeKit } from '../src/game/model.ts'
@@ -32,6 +33,8 @@ describe('models', () => {
   it('turns the places and the blocks', () => { const t = turnModel(m); expect(t.size).toEqual([2, 1, 3]); expect(allCells(t)).toEqual([[1, 0, 0, turned(stairs)], [0, 0, 2, M.brick]]); let q = turnModel(t); q = turnModel(turnModel(q)); expect(q).toEqual(m) })
   it('mirrors twice to the same', () => { expect(mirrorModel(mirrorModel(m))).toEqual(m); expect(allCells(mirrorModel(m))[1]).toEqual([0, 0, 1, M.brick]) })
   it('copies and pastes over a chunk border', () => { const w = flat(), h = new History(w); h.apply([[31, 64, 340, stairs], [32, 65, 340, M.lamp!]]); const c = copyOf(w, [31, 64, 340], [32, 65, 340]); expect(allCells(c)).toHaveLength(2); h.apply(moved(c, 63, 70, 351)); expect(w.get(63, 70, 351)).toBe(stairs); expect(w.get(64, 71, 351)).toBe(M.lamp) })
+  it('copies only what the player built, or all when nothing was built', () => { const w = flat(); w.set(5, 64, 330, M.brick!); w.set(6, 65, 331, M.brick!); const c = copyOf(w, [2, 60, 328], [9, 70, 335]); expect(c.size).toEqual([2, 2, 2]); expect(allCells(c)).toHaveLength(2); expect(allCells(copyOf(w, [20, 63, 328], [22, 66, 330]))).toHaveLength(9) })
+  it('lets water back into a hole beside water', () => { const w = flat(); w.set(4, 63, 330, WATER); expect(emptied(w, [[5, 63, 330], [6, 63, 330], [6, 62, 330], [7, 64, 330]]).map(c => c[3])).toEqual([WATER, WATER, WATER, 0]) })
   it('writes and reads kits, and refuses broken files', () => {
     for (const k of KITS) { const r = readKit(writeKit(k), k.id)!; expect(allCells(r)).toEqual(allCells(k)); expect(r.steps.length).toBe(k.steps.length) }
     const good = JSON.parse(writeKit(KITS[0]!)); for (const bad of ['', '{}', 'null', JSON.stringify({ ...good, materials: ['nothing'] }), JSON.stringify({ ...good, size: [1, 1, 1] }), JSON.stringify({ ...good, steps: [{ blocks: [0, 0, 0, 0, 99, 0] }] }), JSON.stringify({ ...good, steps: [{ blocks: [1, 2] }] })]) expect(readKit(bad, 'x')).toBeNull()

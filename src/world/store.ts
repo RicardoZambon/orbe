@@ -63,6 +63,8 @@ export class World {
     for (let n = 0; n + 1 < pairs.length; n += 2) { const at = pairs[n]!, b = pairs[n + 1]!; if (at < 1024 || at >= TOP * 1024 || b < 0 || b > 65535) continue; e.set(at, b); if (c) { write(c, at, b); retop(c, at & 1023); c.low = Math.min(c.low, (at >> 10) - 1); this.touch(c.cx, c.cz, at >> 10, at & 31, (at >> 5) & 31) } }
     this.findLamps(key)
   }
+  /** Did the player change this place? */
+  edited(x: number, y: number, z: number) { x = wrapX(x); return this.edits.get(chunkKey(x >> 5, z >> 5))?.has((x & 31) + (z & 31) * 32 + y * 1024) ?? false }
   pairs(key: number): number[] { return [...this.edits.get(key) ?? []].flat() }
 
   /** One section with one block of its neighbours on each side, for the mesh. */

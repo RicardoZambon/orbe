@@ -33,7 +33,8 @@ function ink(m: Material, x: number, y: number, side: boolean): Ink {
     case 'rings': { const d = Math.max(Math.abs(x - 31.5), Math.abs(y - 31.5)) * 0.55 + Math.hypot(x - 31.5, y - 31.5) * 0.45 + vn(x, y, 5, 5, s) * 4; return d > 28 ? [-0.32] : [0.2 + Math.sin(d * 1.25) * 0.09 + vn(x, y, 9, 9, s) * 0.06, 0.05] }
     case 'birch': { const d = vn(x, y, 5, 14, s); return [d > 0.24 ? -0.62 : vn(x, y, 12, 4, s + 1) * 0.1] }
     case 'bands': return [(y % 11 < 2 ? -0.2 : 0) + vn(x, y, 14, 6, s) * 0.18 + (y % 11) * 0.012]
-    case 'leaves': { const [a, b, id] = cells(x, y, 6, s), e = b - a; return [(id - 0.5) * 0.26 + (e < 0.16 ? -0.3 * (1 - e / 0.16) : 0.1 - a * 0.12), (id - 0.5) * 0.16] }
+    case 'leaves': { // Short strokes in two directions, like dabs of a brush.
+      const a = vn(x + y, y - x, 16, 16, s), b = vn(x * 2 + y, y, 22, 8, s + 1), [d, , id] = cells(x, y, 10, s + 2); return [(d < 0.42 ? (id - 0.35) * 0.3 : -0.1) + a * 0.12 + b * 0.16 + vn(x, y, 3, 3, s + 5) * 0.12, (id - 0.5) * 0.14] }
     case 'fir': { const r = Math.floor(y / 10.67), w = wrap(y, 10.67) / 10.67, z = Math.abs(wrap(x + r * 6, 12.8) / 12.8 - 0.5) * 2; return [(w > 0.35 + z * 0.5 ? -0.24 : 0.07 + (1 - w) * 0.08) + vn(x, y, 14, 6, s) * 0.2] }
     case 'ribs': return [Math.cos(x / PX * Math.PI * 12) * 0.13 + (x % 11 === 0 && y % 9 === 4 ? 0.4 : 0) + vn(x, y, 4, 6, s) * 0.08]
     case 'cells': { const [a, , id] = cells(x, y, 7, s); return [a < 0.24 ? -0.2 : 0.06 + (id - 0.5) * 0.1] }

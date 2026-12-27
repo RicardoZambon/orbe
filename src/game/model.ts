@@ -11,11 +11,14 @@ const change = (m: Model, size: Model['size'], f: (c: Cell) => Cell): Model => (
 export const turnModel = (m: Model): Model => change(m, [m.size[2], m.size[1], m.size[0]], ([x, y, z, b]) => [m.size[2] - 1 - z, y, x, turned(b)])
 export const mirrorModel = (m: Model): Model => change(m, m.size, ([x, y, z, b]) => [m.size[0] - 1 - x, y, z, mirrored(b)])
 export const moved = (m: Model, x: number, y: number, z: number): Cell[] => allCells(m).map(([a, b, c, d]) => [a + x, b + y, c + z, d])
-/** Copies a part of the world. Air is left out, so that pasting never removes blocks. */
+/** Copies a part of the world. Air is left out, so that pasting never removes blocks.
+ *  Where the player has built, only the building is copied, without the ground and trees around it. */
 export function copyOf(w: World, a: readonly [number, number, number], b: readonly [number, number, number]): Model {
-  const lo = a.map((v, i) => Math.min(v, b[i]!)), hi = a.map((v, i) => Math.max(v, b[i]!)), cells: Cell[] = []
+  const lo = a.map((v, i) => Math.min(v, b[i]!)), hi = a.map((v, i) => Math.max(v, b[i]!)); let cells: Cell[] = []
   for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) for (let x = lo[0]!; x <= hi[0]!; x++) { const v = w.get(x, y, z); if (v && !isWater(v)) cells.push([x - lo[0]!, y - lo[1]!, z - lo[2]!, v]) }
-  return { size: [hi[0]! - lo[0]! + 1, hi[1]! - lo[1]! + 1, hi[2]! - lo[2]! + 1], steps: [{ name: { pt: 'Tudo', en: 'All' }, cells }] }
+  const built = cells.filter(([x, y, z]) => w.edited(x + lo[0]!, y + lo[1]!, z + lo[2]!)); if (built.length) cells = built
+  const least = [0, 1, 2].map(i => cells.reduce((n, c) => Math.min(n, c[i]!), 1e9)), most = [0, 1, 2].map(i => cells.reduce((n, c) => Math.max(n, c[i]!), 0)); cells = cells.map(([x, y, z, v]) => [x - least[0]!, y - least[1]!, z - least[2]!, v])
+  return { size: [0, 1, 2].map(i => Math.max(1, most[i]! - least[i]! + 1)) as Model['size'], steps: [{ name: { pt: 'Tudo', en: 'All' }, cells }] }
 }
 /** Makes a kit from a copy: floor by floor, in at most ten steps. */
 export function kitOf(m: Model, id: string, name: string): Kit {

@@ -25,7 +25,7 @@ export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: 
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
   panel: 'map' as Panel, playing: false, ready: 0, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, asking: '' as '' | 'kitName', kitName: '',
-  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 80, storeOk: true, started: false,
+  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, storeOk: true, started: false,
   set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, measure: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
 })
@@ -42,7 +42,6 @@ export class Session {
   constructor(readonly canvas: HTMLCanvasElement, readonly earth: Earth, raw: Uint8Array, rivers: [number, number[]][], readonly places: Places) {
     const cores = navigator.hardwareConcurrency || 4; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), raw, rivers)
     this.view = new View(canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.world.onEdit = k => this.unsaved.add(k)
-    const d = new Date(); ui.day = Math.floor((d.getTime() - new Date(d.getFullYear(), 0, 0).getTime()) / 864e5)
   }
   async open() {
     try { this.store = await Store.open(); this.take(await this.store.load()) } catch { ui.storeOk = false }
@@ -51,17 +50,18 @@ export class Session {
   // --- Saving ---
   private take(s: Saved) {
     for (const [k, v] of s.chunks) this.world.restore(k, unpack(v))
-    const m = s.meta as { settings?: Partial<Settings>; player?: { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }; kits?: string[]; site?: Site | null; slots?: number[]; hours?: number; lesson?: boolean }
+    const m = s.meta as { settings?: Partial<Settings>; player?: { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }; kits?: string[]; site?: Site | null; slots?: number[]; hours?: number; day?: number }
     if (m.settings) for (const k of Object.keys(ui.set) as (keyof Settings)[]) if (typeof m.settings[k] === typeof ui.set[k]) (ui.set as Record<string, unknown>)[k] = m.settings[k]
     if (!(ui.set.quality in QUALITY)) ui.set.quality = 'medium'
     if (Array.isArray(m.kits)) this.own = m.kits.map((k, i) => readKit(String(k), `own${i}`)).filter(k => k !== null)
     if (Array.isArray(m.slots)) m.slots.slice(0, 9).forEach((v, i) => { if (material(v)) ui.slots[i] = v })
     if (typeof m.hours === 'number' && isFinite(m.hours)) this.hours = m.hours
+    if (typeof m.day === 'number' && m.day >= 1 && m.day <= 365) ui.day = m.day
     const p = m.player; if (p && [p.x, p.y, p.z, p.yaw, p.pitch].every(v => typeof v === 'number' && isFinite(v))) { Object.assign(this.player, { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: !!p.flying }); ui.started = true }
     if (m.site) { const k = this.kit(m.site.kit); if (k) this.begin(new Building(k, m.site)) }
     this.listKits()
   }
-  private meta(): Record<string, unknown> { const p = this.player; return { settings: { ...ui.set }, player: ui.started ? { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: p.flying } : undefined, kits: this.own.map(writeKit), site: this.building && !this.building.done ? { ...this.building.site } : null, slots: [...ui.slots], hours: this.hours } }
+  private meta(): Record<string, unknown> { const p = this.player; return { settings: { ...ui.set }, player: ui.started ? { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: p.flying } : undefined, kits: this.own.map(writeKit), site: this.building && !this.building.done ? { ...this.building.site } : null, slots: [...ui.slots], hours: this.hours, day: ui.day } }
   async save() {
     if (!this.store || this.busy) return
     this.busy = true; const keys = [...this.unsaved]; this.unsaved.clear()
@@ -176,7 +176,11 @@ export class Session {
   }
   private startKit() {
     const s = this.spot(), k = this.placing!; if (!s) return
-    const b = new Building(k, { kit: k.id, x: s.x, y: s.y, z: s.z, turns: facing(this.player.yaw) + this.pasteTurn & 3, mirror: this.pasteFlip }); this.cancel(); ui.tool = 'block'; this.history.apply(b.clearing(this.world)); this.begin(b); this.sound.tick(); if (ui.lesson === 2) ui.lesson = 3; void this.save()
+    const b = new Building(k, { kit: k.id, x: s.x, y: s.y, z: s.z, turns: facing(this.player.yaw) + this.pasteTurn & 3, mirror: this.pasteFlip }); this.cancel(); ui.tool = 'block'; this.history.apply([...b.clearing(this.world), ...this.turf(b)]); this.begin(b); this.sound.tick(); if (ui.lesson === 2) ui.lesson = 3; void this.save()
+  }
+  /** Where a slope was cut away, the bare soil gets its green cover again. */
+  private turf(b: Building): Cell[] {
+    const out: Cell[] = [], y = b.site.y - 1; for (const [x, z] of b.columns()) { const v = this.world.get(x, y, z); if ((v === M.soil || v === M.laterite) && this.world.get(x, y + 1, z)) { this.earth.column(x, z, this.col); if (this.col.top !== M.rock) out.push([x, y, z, this.col.snow ? M.snow! : this.col.top]) } } return out
   }
   /** See-through blocks for the current tool. Drawn again only when something changed. */
   private ghosts() {
