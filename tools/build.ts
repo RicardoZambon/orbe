@@ -35,7 +35,7 @@ function csv(name: string, keep: string[]) {
   const out: Record<string, Record<number, (number | null)[]>> = {}
   for (const l of rows) {
     if (!l || l.includes('"')) continue
-    const f = l.split(','), id = f[ni] === 'Kosovo' ? 'XKX' : f[ci]!
+    const f = l.split(','), id = f[ni] === 'Kosovo' ? 'XKX' : f[ni] === 'World' ? 'WLD' : f[ci]!
     if (id) (out[id] ??= {})[+f[yi]!] = at.map(i => f[i] === '' ? null : +f[i]!)
   }
   return out
@@ -60,6 +60,8 @@ const euDebt: Record<string, [number, number]> = {}
     const v = euro.value[gi * nt + ti]; if (v != null) euDebt[geo === 'EL' ? 'GR' : geo] = [v, +y]
   }
 }
+const oecdDebt: Record<string, [number, number]> = {}
+for (const l of raw('oecd-debt.csv').split(/\r?\n/).slice(1)) { const c = l.split(','); if (c[5] && +c[4]! >= (oecdDebt[c[1]!]?.[1] ?? 0)) oecdDebt[c[1]!] = [+c[5], +c[4]!] }
 const ideal: Record<string, [number, number]> = {}
 for (const l of raw('ideal.csv').split('\n').slice(1)) { const f = l.split(','); if (f.length > 12) { const y = +f[2]! + 1945; if (y >= (ideal[f[12]!]?.[1] ?? 2012)) ideal[f[12]!] = [+f[4]!, y] } }
 
@@ -78,10 +80,12 @@ function pick(key: string, m: Meta, min = 2015): Fig {
 }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
+const dist = (a: Meta, b: Meta) => { const r = Math.PI / 180, h = Math.sin((a.lat - b.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((a.lon - b.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) }
+
 // --- Output in dollars, with an estimate when the World Bank has nothing recent ---
 const ratioPool = metas.flatMap(m => {
   const g = co2[m.iso3]?.[2022], nom = wb.gdp![m.iso3]?.[2022]
-  return g?.[5] && g[4] && nom ? [{ region: m.region, head: g[5] / g[4], ratio: nom / g[5] }] : []
+  return g?.[5] && g[4] && nom ? [{ m, head: g[5] / g[4], ratio: nom / g[5] }] : []
 })
 function gdp(m: Meta): Fig {
   const v = last('gdp', m.iso3, 2019)
@@ -89,7 +93,8 @@ function gdp(m: Meta): Fig {
   const g = co2[m.iso3], y = [2022, 2021, 2020].find(y => g?.[y]?.[5])
   if (y) {
     const head = g![y]![5]! / g![y]![4]!
-    const near = ratioPool.filter(r => r.region === m.region).sort((a, b) => Math.abs(Math.log(a.head / head)) - Math.abs(Math.log(b.head / head))).slice(0, 5)
+    const far = (r: { m: Meta; head: number }) => dist(r.m, m) * (Math.abs(Math.log(r.head / head)) < Math.log(2.5) ? 1 : 1e3)
+    const near = [...ratioPool].sort((a, b) => far(a) - far(b)).slice(0, 3)
     return [g![y]![5]! * median(near.map(n => n.ratio)) / 1e9, 'e', y]
   }
   const perHead = median(metas.filter(o => income(o) === income(m) && o.region === m.region).map(o => (last('gdp', o.iso3)?.[0] ?? NaN) / (last('pop', o.iso3)?.[0] ?? NaN)).filter(isFinite))
@@ -159,7 +164,7 @@ const out = metas.filter(m => last('pop', m.iso3) || co2[m.iso3]).map(m => {
   f.farm = farm && fg ? [farm[0] / fg * f.gdp[0], farm[1] >= 2024 ? 'r' : 'd', farm[1]]
     : [f.gdp[0] * median(metas.filter(o => income(o) === income(m)).map(o => (last('farm', o.iso3)?.[0] ?? NaN) / (last('gdp', o.iso3)?.[0] ?? NaN)).filter(isFinite)), 'e', START]
 
-  const eu = euDebt[m.iso2], debt = last('debt', id, 2012), ext = last('extDebt', id, 2020)
+  const eu = euDebt[m.iso2] ?? oecdDebt[id], debt = last('debt', id, 2012), ext = last('extDebt', id, 2020)
   if (eu) f.debt = [eu[0], 'r', eu[1]]
   else if (debt) f.debt = [debt[0], 'r', debt[1]]
   else {
@@ -189,7 +194,6 @@ for (const c of out) if (!isFinite(c.f.ideal![0])) c.f.ideal![0] = median(out.fi
 // Goods without fuel and food, scaled until rows match exports and columns match imports.
 const n = out.length, T = new Float64Array(n * n), idx = Object.fromEntries(out.map((c, i) => [c.iso3, i]))
 for (const [k, v] of Object.entries(baci.other)) { const [a, b] = k.split('>'); const i = idx[a!], j = idx[b!]; if (i != null && j != null && i !== j) T[i * n + j]! += v }
-const dist = (a: typeof out[0], b: typeof out[0]) => { const r = Math.PI / 180, h = Math.sin((a.lat - b.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((a.lon - b.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) }
 const rowGoal = out.map(c => { const fu = baci.fuel[c.iso3]?.[0] ?? 0; return Math.max(c.f.exports![0] - fu - c.f.foodX![0], c.f.exports![0] * 0.1) })
 const colGoal = out.map(c => { const fu = baci.fuel[c.iso3]?.[2] ?? 0; return Math.max(c.f.imports![0] - fu - c.f.foodM![0], c.f.imports![0] * 0.2) })
 const noTrade: string[] = []
@@ -225,7 +229,7 @@ writeFileSync('data/world.json', JSON.stringify({
 // Real past, used only by the simulator report.
 const total = (key: string, y: number) => sum(out.map(c => wb[key]![c.iso3]?.[y] ?? 0))
 const W = 'WLD', span = Array.from({ length: 11 }, (_, i) => 2015 + i)
-const world = (t: ReturnType<typeof csv>, i: number, y: number) => t.OWID_WRL?.[y]?.[i] ?? null
+const world = (t: ReturnType<typeof csv>, i: number, y: number) => t.WLD?.[y]?.[i] ?? null
 writeFileSync('data/trends.json', JSON.stringify({
   years: span, growth: span.map(y => wb.growth![W]?.[y] ?? null), pop: span.map(y => +(total('pop', y) / 1e6).toFixed(1)),
   co2: span.map(y => world(co2, 0, y)), clean: span.map(y => world(energy, 0, y)), elec: span.map(y => world(energy, 1, y)),
