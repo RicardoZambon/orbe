@@ -176,5 +176,5 @@ void main() {
   vec2 uv = vSide < 1.5 ? vec2(vLocal.z, -vLocal.y) : vSide > 3.5 && vSide < 5.5 ? vec2(vLocal.x, -vLocal.y) : vLocal.xz; vec4 t = texture(tBlocks, vec3(uv, vLayer)); if (t.a < 0.1) discard;
   vec2 e = abs(fract(uv) - 0.5); float edge = smoothstep(0.44, 0.5, max(e.x, e.y));
   vec3 c = pow(t.rgb, vec3(1.0 / 2.2)) * (0.85 + 0.15 * vNormal.y); c = mix(c, uTint, 0.25 + edge * 0.6);
-  color = vec4(c, uAlpha * (0.8 + 0.2 * sin(uTime * 3.0)) + edge * 0.35);
+  color = vec4(c, uAlpha * (0.8 + 0.2 * sin(uTime * 3.0)) + edge * 0.4);
 }`

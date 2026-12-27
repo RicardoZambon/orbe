@@ -47,7 +47,7 @@ export class View {
     this.rain = new Rain(this.U); this.over.add(this.rain.mesh)
     this.box = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.004, 1.004, 1.004)), new T.LineBasicMaterial({ color: 0x14323f, transparent: true, opacity: 0.85 })); this.box.visible = false; this.over.add(this.box)
     const tint = (c: number, a: number) => make(GHOST_VERT, GHOST_FRAG, { transparent: true, depthWrite: false }, { uTint: { value: new T.Color(c) }, uAlpha: { value: a } })
-    this.ghostMat = tint(0xffffff, 0.42); this.ghostHere = tint(0xff5fb8, 0.72)
+    this.ghostMat = tint(0xffa6d6, 0.42); this.ghostHere = tint(0xff2f9f, 0.75)
     stream.onMesh = (ux, cz, s, m) => this.put(ux, cz, s, m); stream.onDrop = k => this.dropChunk(k); stream.onFar = (k, t, m) => this.putFar(k, t, m)
   }
   setQuality(q: Quality) {

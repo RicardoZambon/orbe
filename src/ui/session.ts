@@ -200,7 +200,7 @@ export class Session {
       c.addEventListener('mousedown', e => {
         if (ui.panel || !ui.playing) return; e.preventDefault(); this.sound.wake()
         if (ui.locked) { if (e.button === 1) { this.pick(); return } this.button = e.button === 2 ? 2 : 1; this.buttonAt = performance.now(); this.wait = 0.28; this.act(e.button === 2 ? 'place' : 'remove') }
-        else if (ui.noLock) down = { x: e.clientX, y: e.clientY, moved: false, b: e.button }; else this.lock()
+        else if (ui.noLock) { this.cursor = [e.clientX, e.clientY]; down = { x: e.clientX, y: e.clientY, moved: false, b: e.button } } else this.lock()
       })
       addEventListener('mousemove', e => {
         if (ui.locked) { this.look(e.movementX, e.movementY); return } if (!ui.noLock) return; this.cursor = [e.clientX, e.clientY]
@@ -251,7 +251,7 @@ export class Session {
   private slow(now: number) {
     const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
     this.watchBuilding(); ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
-    this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
+    this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather && ui.lesson < 0 ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
     ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
     const n = this.places.near(p.x, p.z, this.col.coast < 0.5 ? 'cs' : 'c', 1, 2500)[0], num = (v: number) => Math.abs(v).toFixed(1).replace('.', ui.set.lang === 'pt' ? ',' : '.'); ui.place = n ? n.p[ui.set.lang === 'pt' ? 1 : 2] + (n.p[0] === 'c' && n.km > 12 ? ` (${Math.round(n.km)} km)` : '') : ''
     ui.where = `${num(la)}° ${la < 0 ? 'S' : 'N'}, ${num(lo)}° ${lo < 0 ? (ui.set.lang === 'pt' ? 'O' : 'W') : (ui.set.lang === 'pt' ? 'L' : 'E')}`
@@ -267,9 +267,10 @@ export class Session {
   }
   private moveLabels() {
     const c = this.view.camera, p = this.player, m = c.matrixWorldInverse.elements, f = 1 / Math.tan(c.fov * Math.PI / 360)
+    const used: [number, number][] = []
     for (const l of this.labels) {
-      let dx = l.x - p.x; dx -= Math.round(dx / 16384) * 16384; const dy = l.y - p.eyeY, dz = l.z - p.z, X = m[0]! * dx + m[4]! * dy + m[8]! * dz, Y = m[1]! * dx + m[5]! * dy + m[9]! * dz, Z = m[2]! * dx + m[6]! * dy + m[10]! * dz, d = Math.hypot(dx, dz), show = Z < -1 && d < 460 && !ui.panel
-      l.el.style.display = show ? '' : 'none'; if (show) { l.el.style.transform = `translate(-50%,-100%) translate(${(X / -Z * f / c.aspect * 0.5 + 0.5) * innerWidth}px,${(0.5 - Y / -Z * f * 0.5) * innerHeight}px)`; l.el.style.opacity = String(Math.min(1, (460 - d) / 120) * Math.min(1, d / 30)) }
+      let dx = l.x - p.x; dx -= Math.round(dx / 16384) * 16384; const dy = l.y - p.eyeY, dz = l.z - p.z, X = m[0]! * dx + m[4]! * dy + m[8]! * dz, Y = m[1]! * dx + m[5]! * dy + m[9]! * dz, Z = m[2]! * dx + m[6]! * dy + m[10]! * dz, d = Math.hypot(dx, dz), sx = (X / -Z * f / c.aspect * 0.5 + 0.5) * innerWidth, sy = (0.5 - Y / -Z * f * 0.5) * innerHeight, show = Z < -1 && d < 460 && !ui.panel && !used.some(u => Math.abs(u[0] - sx) < 110 && Math.abs(u[1] - sy) < 24)
+      l.el.style.display = show ? '' : 'none'; if (show) { used.push([sx, sy]); l.el.style.transform = `translate(-50%,-100%) translate(${sx}px,${sy}px)`; l.el.style.opacity = String(Math.min(1, (460 - d) / 120) * Math.min(1, d / 30)) }
     }
   }
   setHour(h: number) { this.hours += ((h - localHour(this.player.x, this.hours) + 36) % 24) - 12; ui.hour = h }
