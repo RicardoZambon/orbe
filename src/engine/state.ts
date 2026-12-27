@@ -79,7 +79,7 @@ export function newWorld(seed: number): World {
   })
   const w: World = {
     version: 1, seed, rng: seed | 0, m: 0, c, ties: {}, fuel: { price: 1, stock: P.fuelStock, usual: 1, made: 0, used: 0, rest: null }, food: { price: 1, stock: P.foodStock, usual: 1, made: 0, used: 0, rest: null }, cycle: 0,
-    cleanCost: 1, cleanTotal: c.reduce((s, x) => s + x.clean, 0) * 6, emitted: 0, temp: P.temp0, enso: 0.2, ensoV: 0.05,
+    cleanCost: 1, cleanTotal: c.reduce((s, x) => s + x.clean, 0) * 6, emitted: 0, temp: P.temp0, step: Math.floor(P.temp0 * 10 + 1e-9), enso: 0.2, ensoV: 0.05,
     news: [], player: null, yearly: {}, world: {}, mine: {}, why: c.map(() => ({})), totals: { warMonths: 0, wars: 0, falls: 0, defaults: 0 },
   }
   for (const d of STARTING_DISPUTES) {

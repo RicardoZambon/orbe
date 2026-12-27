@@ -87,7 +87,7 @@ function energy(w: World) {
     const need = b.energy * Math.pow(g / b.gdp, 0.85) * c.efficiency * Math.pow(local, -0.07)
     const share = clamp(c.clean / need, 0, 1)
     const pull = Math.pow(local / w.cleanCost, 0.45), age = Math.exp(-w.m / 180), bias = 1 + (b.bias - 1) * age
-    const own = 0.0145 * need * Math.pow(1 - share, 0.8) * pull * bias * (1 + 0.35 * lv(c, 'grid')) * (0.7 + 0.3 * c.stock.infra)
+    const own = 0.0122 * need * Math.pow(1 - share, 0.8) * pull * bias * (1 + 0.3 * lv(c, 'grid')) * (0.7 + 0.3 * c.stock.infra)
     const state = (c.spend.energy - b.spend.energy) / 100 * g / (P.cleanPrice * w.cleanCost)
     const add = clamp(own + state, 0, need * 0.06) * (share > 0.995 ? 0 : 1) + need * 0.05 / 72 * 12 * building(c, 'firm')
     c.clean = Math.min(c.clean + add * DT, need); added += add

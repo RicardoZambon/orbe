@@ -61,6 +61,8 @@ export type World = {
   c: Country[]; ties: Record<string, Tie>
   fuel: Market; food: Market; cycle: number
   cleanCost: number; cleanTotal: number; emitted: number; temp: number; enso: number; ensoV: number
+  /** The last tenth of a degree that was announced. */
+  step: number
   news: News[]; player: Player | null
   /** One row for each January: metric -> one value for each country. */
   yearly: Record<string, number[][]>

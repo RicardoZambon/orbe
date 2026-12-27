@@ -6,9 +6,9 @@ export const P = {
   /** One TWh of clean power does the work of 2.5 TWh of burned fuel. */
   heat: 0.4,
   /** Billion dollars to build clean supply of one TWh a year, with grid and storage. */
-  cleanPrice: 0.9,
+  cleanPrice: 1.35,
   /** Warming in 2025 against 1850-1900, and degrees for each 1000 Gt of CO2. */
-  temp0: 1.39, tempPerTt: 0.52,
+  temp0: 1.37, tempPerTt: 0.52,
   /** Emissions from land use in Gt a year, kept constant, and slow warming from other gases. */
   land: 4.1, otherGas: 0.004,
   /** Months of use held in world stocks at price 1. */

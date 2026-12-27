@@ -4,9 +4,9 @@ import { DEEDS, FIGURE_KEYS, INFO, LIMIT, LINES, BASE, act, canDo, energyUse, fi
 import Causes from './Causes.vue'
 import Chart from './Chart.vue'
 import Programmes from './Programmes.vue'
-import { FORMAT, LAYERS, causes, key, layerValue, me, money, name, newsText, month, num, pct, people, show, signed, t, tense, touch, ui, w, type Layer } from './store.ts'
+import { FORMAT, LAYERS, causes, key, layerValue, live, me, money, name, newsText, month, num, pct, people, show, signed, t, tense, touch, ui, w, type Layer } from './store.ts'
 
-const i = computed(() => me.value), c = computed(() => w().c[i.value]!), g = computed(() => gdp(c.value)), mine = computed(() => w().mine)
+const i = computed(() => me.value), c = live(() => w().c[i.value]!), g = computed(() => gdp(c.value)), mine = live(() => w().mine)
 const world = computed(() => worldNow(w()))
 const lines = ['tax', ...LINES] as const
 const now = (l: Line | 'tax') => l === 'tax' ? c.value.tax : c.value.spend[l], goal = (l: Line | 'tax') => l === 'tax' ? c.value.taxGoal : c.value.goal[l]

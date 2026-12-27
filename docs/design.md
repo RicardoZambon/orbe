@@ -18,7 +18,7 @@ One turn is one month. The game runs in real time with pause and three speeds. A
 
 | System | What it holds | What it pushes |
 |---|---|---|
-| Economy and budget | Output, jobs, prices, tax, seven spending lines, debt | Income, support, all public action |
+| Economy and budget | Output, jobs, prices, tax, eight spending lines, debt | Income, support, all public action |
 | Energy | Fossil use and output, clean power, one world fuel price | Prices, trade balance, emissions |
 | Food | Harvest, imports, one world food price, hunger | Prices, support, deaths |
 | Trade | A matrix of who buys from whom | Growth, relations, exposure to others |
@@ -35,7 +35,7 @@ One chain through all of them: warming makes drought more likely. Drought cuts a
 - **Budget.** Move tax and spending. The change arrives over months.
 - **Programmes.** Large one-time choices with a price, a build time and a lasting effect.
 - **Diplomacy.** Trade agreements, energy partnerships, food aid, talks, sanctions.
-- **Answers to events.** Events start from the state of the world. Each answer has a cost.
+- **Answers to events.** Events start from the state of the world: a drought, a slump, an offer from another country. Each answer has a cost.
 
 Money is not the only limit. **Political capital** grows with support and pays for programmes and diplomacy.
 

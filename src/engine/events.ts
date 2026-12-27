@@ -1,8 +1,9 @@
 import { INFO, N, key } from './data.ts'
+import { aidCost, canDo, settle } from './orders.ts'
 import { P } from './params.ts'
 import { rnd } from './rng.ts'
-import { BASE, clamp, gdp, pop, tie } from './state.ts'
-import { drag, foodPrice, mood, onEvent, tell } from './step.ts'
+import { BASE, clamp, gdp, pop, relation, tie } from './state.ts'
+import { drag, foodPrice, mood, onEvent, perHead, tell } from './step.ts'
 import type { Country, World } from './types.ts'
 
 export type Option = {
@@ -61,6 +62,40 @@ export const EVENTS: Record<string, EventDef> = Object.fromEntries(([
     opt('protest', 0, 0, (c, p, w, i) => { tie(w, i, p.with!).tension -= 4; mood(c, 'firm', 1) }),
     opt('showForce', 0.15, 0, (c, p, w, i) => { tie(w, i, p.with!).tension += 7; mood(c, 'firm', 5) }),
   ] },
+  { id: 'offer', tone: 1, options: [
+    opt('sign', 0, 3, (_c, p, w, i) => { if (!tie(w, i, p.with!).deal) settle(w, p.with!, i, 'deal', 0) }),
+    opt('later', 0, 0, (_c, p, w, i) => { tie(w, i, p.with!).goodwill -= 2 }),
+    opt('refuse', 0, 0, (c, p, w, i) => { tie(w, i, p.with!).goodwill -= 7; mood(c, 'firm', 2) }),
+  ] },
+  { id: 'energyOffer', tone: 1, options: [
+    opt('signEnergy', 0, 3, (c, p, w, i) => { if (!tie(w, i, p.with!).pact) settle(w, p.with!, i, 'pact', Math.min(gdp(c), gdp(w.c[p.with!]!)) * 0.001) }),
+    opt('later', 0, 0, (_c, p, w, i) => { tie(w, i, p.with!).goodwill -= 2 }),
+  ] },
+  { id: 'aidCall', tone: -1, options: [
+    opt('sendAid', 0, 2, (c, p, w, i) => { if (!c.aid.some(a => a.to === p.with)) settle(w, i, p.with!, 'aid', aidCost(w, i, p.with!)); tie(w, i, p.with!).goodwill += 6 }),
+    opt('sendTeams', 0.01, 0, (_c, p, w, i) => { tie(w, i, p.with!).goodwill += 4; drag(w.c[p.with!]!, 'rebuild', 0.2) }),
+    opt('decline', 0, 0, (_c, p, w, i) => { tie(w, i, p.with!).goodwill -= 4 }),
+  ] },
+  { id: 'boom', tone: 1, options: [
+    opt('coolDown', 0, 4, c => { c.push -= 0.007; c.inflation = Math.max(1, c.inflation - 0.8); mood(c, 'effort', -2) }),
+    opt('saveGains', -0.4, 0, c => mood(c, 'effort', -1)),
+    opt('letRun', 0, 0, c => { c.inflation += 0.8; mood(c, 'gift', 3) }),
+  ] },
+  { id: 'slump', tone: -1, options: [
+    opt('stimulus', 0.8, 0, c => { c.push += 0.018; mood(c, 'help', 4) }),
+    opt('train', 0.3, 5, c => { c.push += 0.006; c.stock.education *= 1.01; mood(c, 'help', 2) }),
+    opt('wait', 0, 0, c => mood(c, 'noHelp', -4)),
+  ] },
+  { id: 'warmer', tone: -1, options: [
+    opt('adapt', 0.3, 0, c => { c.foodCap *= 1.012; c.stock.infra *= 1.006; mood(c, 'help', 1) }),
+    opt('pledge', 0, 6, c => { c.goal.energy = Math.min(c.goal.energy + 0.15, 6); mood(c, 'help', 2) }),
+    opt('wait', 0, 0, c => mood(c, 'noHelp', -2)),
+  ] },
+  { id: 'campaign', tone: -1, options: [
+    opt('tour', 0, 11, c => mood(c, 'campaign', 6)),
+    opt('gifts', 0.5, 0, c => mood(c, 'campaign', 7)),
+    opt('record', 0, 0, () => {}),
+  ] },
 ] as EventDef[]).map(e => [e.id, e]))
 let current: { w: World; i: number } | null = null
 function goodwillAll(_c: Country, v: number) {
@@ -76,7 +111,7 @@ export function choose(w: World, i: number, id: string, p: Record<string, number
   return true
 }
 /** Months before the same event can return to the player. */
-const REST: Record<string, number> = { drought: 8, storm: 5, foodPrices: 14, fuelPrices: 14, fuelWindfall: 20, strike: 10, debtAlarm: 24, refugees: 18, incident: 5 }
+const REST: Record<string, number> = { drought: 8, storm: 5, foodPrices: 14, fuelPrices: 14, fuelWindfall: 20, strike: 10, debtAlarm: 24, refugees: 18, incident: 5, offer: 9, energyOffer: 12, aidCall: 28, boom: 22, slump: 18, warmer: 6, campaign: 12 }
 onEvent((w, i, id, p) => {
   const me = w.player
   if (me?.i === i) {
@@ -91,8 +126,12 @@ onEvent((w, i, id, p) => {
 
 /** Slow conditions that turn into an event. Checked for every country, with a memory in `mood`. */
 export function conditions(w: World, fire: (i: number, id: string, p: Record<string, number>) => void) {
+  // Each tenth of a degree is news for everyone.
+  const step = Math.floor(w.temp * 10 + 1e-9), warmer = step > w.step; w.step = Math.max(step, w.step)
   for (let i = 0; i < N; i++) {
     const c = w.c[i]!, me = w.player?.i === i
+    if (warmer) fire(i, 'warmer', { temp: step / 10 })
+    if (w.m - c.since === P.reviewYears * 12 - 7 && c.support < 55) fire(i, 'campaign', { support: Math.round(c.support), line: P.reviewLine })
     // Other governments look twice a year. The player is asked as soon as it happens.
     if (!me && (w.m + i) % 6) continue
     const eat = foodPrice(w, i) - c.foodLag, fuel = w.fuel.price / w.fuel.usual
@@ -101,9 +140,16 @@ export function conditions(w: World, fire: (i: number, id: string, p: Record<str
       if (c.fuelCap < c.fossil) fire(i, 'fuelPrices', { rise: Math.round((fuel - 1) * 100) })
       else if (c.fuelCap > c.fossil * 1.5 && c.fuelCap * P.fuelValue / gdp(c) > 0.06) fire(i, 'fuelWindfall', { rise: Math.round((fuel - 1) * 100) })
     }
+    // The same state can last long, so other governments act only sometimes.
+    if (c.gap > 0.026 && (me || rnd(w) < 0.12)) fire(i, 'boom', { gap: +(c.gap * 100).toFixed(1) })
+    if (c.gap < -0.03 && (me || rnd(w) < 0.3)) fire(i, 'slump', { gap: +(-c.gap * 100).toFixed(1) })
     if (c.support < 31) fire(i, 'strike', { support: Math.round(c.support) })
     const debt = c.debt / gdp(c) * 100
     if (debt > Math.max(95, BASE[i]!.debt + 28)) fire(i, 'debtAlarm', { debt: Math.round(debt) })
+    if (me) for (let j = 0; j < N; j++) {
+      const o = w.c[j]!
+      if (j !== i && ((o.drag.disaster ?? 0) < -2 || o.harvest < 0.82) && o.hunger > 4 && perHead(o) < perHead(c) * 0.7 && relation(w, i, j) > 5 && canDo(w, i, j, 'aid').why !== 'done') { fire(i, 'aidCall', { with: j }); break }
+    }
     if (me) for (const k in w.ties) if (w.ties[k]!.war > 2) for (const x of k.split('_').map(Number)) {
       if (x !== i && INFO[x]!.region === INFO[i]!.region && !w.ties[key(x, i)]?.war) { fire(i, 'refugees', { from: x, people: +clamp(pop(w.c[x]!) * 0.004, 0.001, pop(c) * 0.01).toFixed(3) }); break }
     }

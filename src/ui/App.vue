@@ -5,16 +5,16 @@ import Causes from './Causes.vue'
 import MapView from './Map.vue'
 import Panel from './Panel.vue'
 import Start from './Start.vue'
-import { TABS, causes, decide, download, eventText, guideDone, me, money, month, name, newsText, num, observe, open, restore, setLang, setSpeed, show, signed, slots, store, t, toggle, ui, upload, w } from './store.ts'
+import { TABS, causes, decide, download, eventText, guideDone, live, me, money, month, name, newsText, num, observe, open, restore, setLang, setSpeed, show, signed, slots, store, t, toggle, ui, upload, w } from './store.ts'
 
-const c = computed(() => w().c[me.value]), ask = computed(() => w().player?.pending[0]), result = computed(() => w().player?.result && !ui.endSeen ? w().player! : null)
+const c = live(() => w().c[me.value]), ask = computed(() => w().player?.pending[0]), result = computed(() => w().player?.result && !ui.endSeen ? w().player! : null)
 const dialog = ref<HTMLElement>(), file = ref<HTMLInputElement>(), panel = ref<HTMLElement>(), map = ref<InstanceType<typeof MapView>>()
-const latest = computed(() => { const x = w().news.filter(n => n.who === me.value || ['war', 'peace', 'droughtZone', 'default'].includes(n.key) || n.p?.with === me.value).slice(-3).reverse(); return ui.screen === 'game' ? x.filter(n => w().m - n.m < 9) : [] })
+const latest = computed(() => { const x = w().news.map((n, id) => ({ ...n, id: n.m + n.key + n.who + JSON.stringify(n.p ?? 0) })).filter(n => n.who === me.value || ['war', 'peace', 'droughtZone', 'default'].includes(n.key) || n.p?.with === me.value).slice(-3).reverse(); return ui.screen === 'game' ? x.filter(n => w().m - n.m < 9) : [] })
 const gain = computed(() => c.value ? 0.75 + (c.value.support - 45) * 0.028 : 0)
 const GUIDE = 7
 /** Steps 2 to 5 go on when the player does what they ask. */
 watch(() => [ui.tab, ui.speed, ui.pick, c.value?.building.length, c.value?.taxGoal, JSON.stringify(c.value?.goal)], (a, b) => {
-  if (ui.guide === 2 && ui.tab === 'budget' && (a[4] !== b[4] || a[5] !== b[5])) ui.guide = 3
+  if (ui.guide === 2 && (a[4] !== b[4] || a[5] !== b[5])) ui.guide = 3
   else if (ui.guide === 3 && a[3] !== b[3] && a[3]) ui.guide = 4
   else if (ui.guide === 4 && ui.speed) ui.guide = 5
   else if (ui.guide === 5 && ui.pick >= 0 && ui.pick !== me.value) ui.guide = 6
@@ -47,7 +47,7 @@ const ICON: Record<string, string> = { home: 'M4 11 12 4l8 7M6 10v9h12v-9', budg
       <button type="button" class="menu" @click="ui.menu = true; setSpeed(0)">{{ t('menu') }}</button>
     </header>
     <main class="stage"><MapView ref="map" />
-      <ul v-if="latest.length" class="ticker" aria-live="off"><li v-for="n in latest" :key="n.m + n.key + n.who" :class="'t' + n.tone"><time>{{ month(n.m) }}</time>{{ newsText(n) }}</li></ul>
+      <ul v-if="latest.length" class="ticker" aria-live="off"><li v-for="n in latest" :key="n.id" :class="'t' + n.tone"><time>{{ month(n.m) }}</time>{{ newsText(n) }}</li></ul>
       <aside v-if="ui.guide >= 0 && ui.screen === 'game' && !open" class="guide"><header><b>{{ t('g.title') }}</b><small>{{ t('g.step', { a: ui.guide + 1, b: GUIDE }) }}</small></header><p>{{ t('g.' + ui.guide) }}</p><footer><button type="button" class="link" @click="guideDone">{{ t('g.skip') }}</button><button type="button" class="act" @click="ui.guide + 1 < GUIDE ? ui.guide++ : guideDone()">{{ t('g.next') }}</button></footer></aside>
     </main>
     <aside class="side"><nav v-if="ui.screen === 'game'" class="tabs"><button v-for="x in TABS.filter(x => me >= 0 || x === 'globe')" :key="x" type="button" :class="{ on: ui.tab === x }" :aria-current="ui.tab === x" @click="ui.tab = x; if (x !== 'world') ui.pick = -1"><svg viewBox="0 0 24 24"><path :d="ICON[x]" /></svg>{{ t('tab.' + x) }}</button></nav>

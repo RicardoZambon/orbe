@@ -1,4 +1,4 @@
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, customRef, reactive, ref, shallowRef } from 'vue'
 import { BASE, INFO, clamp, emissions, energyUse, foodPrice, gdp, goalValue, key, load, newGame, perHead, pop, relation, reply, save, sumOf, tick, valueOf, watchOn, DEPEND, N, type Cause, type GoalId, type Metric, type News, type World } from '../engine/index.ts'
 import { T, type Lang } from './texts.ts'
 
@@ -33,6 +33,8 @@ export const world = shallowRef<World>(newGame(2026, null))
 /** Grows after every change of the world. Views read it, so they follow a world that is not reactive itself. */
 export const beat = ref(0)
 export const touch = () => { beat.value++ }
+/** A view on an object that changes inside. A `computed` would hide the change, because the object stays the same. */
+export const live = <V>(get: () => V) => customRef<V>(() => ({ get, set() {} }))
 export const w = () => { void beat.value; return world.value }
 export const me = computed(() => w().player?.i ?? -1)
 

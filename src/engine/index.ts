@@ -33,9 +33,9 @@ export const TERMS = [10, 20, 30]
 export function targets(w: World, i: number, goal: GoalId, years: number): GoalPart[] {
   const c = w.c[i]!, b = BASE[i]!, part = (key: string, from: number, to: number, down = false): GoalPart => ({ key, from, to, now: from, down })
   if (goal === 'prosperity') {
-    // Half of the recent speed, a fixed part, and more for countries with more distance to cover.
+    // A third of the recent speed, a fixed part, and more for countries with more distance to cover. Less where the state lives on fuel.
     const f = INFO[i]!.f, trend = clamp(f.growth! - f.popGrowth!, -1, 6), room = Math.max(0, Math.log(65000 / b.perHead))
-    const rate = 0.65 + 0.27 * trend + 0.3 * room
+    const rate = Math.max(0.3, 0.75 + 0.33 * trend + 0.22 * room - Math.min(1.1, 0.09 * b.fuelTax))
     return [part('perHead', b.perHead, b.perHead * Math.pow(1 + rate / 100, years)), part('unemployment', b.unemployment, Math.max(6, b.unemployment * 0.9), true)]
   }
   if (goal === 'clean') {
@@ -47,8 +47,8 @@ export function targets(w: World, i: number, goal: GoalId, years: number): GoalP
     return [part('influence', now, now + 9 + 6.5 * years / 10), part('support', 50, 40)]
   }
   // The world part asks more of large economies. A country without hunger must also share.
-  const world = worldNow(w), size = b.gdp / world.gdp, worldGoal = part('worldHunger', world.hunger, world.hunger * Math.pow(0.985 - Math.min(0.009, size * 0.12), years), true)
-  return b.hunger > 4 ? [part('hunger', b.hunger, Math.max(2.5, b.hunger * Math.pow(0.963, years)), true), worldGoal] : [part('aid', 0, 0.12 * years), worldGoal]
+  const world = worldNow(w), size = b.gdp / world.gdp, worldGoal = part('worldHunger', world.hunger, world.hunger * Math.pow(0.987 - Math.min(0.008, size * 0.12), years), true)
+  return b.hunger > 4 ? [part('hunger', b.hunger, Math.max(2.5, b.hunger * Math.pow(0.966, years)), true), worldGoal] : [part('aid', 0, 0.12 * years), worldGoal]
 }
 export function goalValue(w: World, i: number, key: string): number {
   const c = w.c[i]!

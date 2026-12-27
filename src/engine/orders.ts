@@ -1,7 +1,7 @@
 import { DEPEND, INFO, N, SAME_MARKET, key } from './data.ts'
 import { P, PROGRAMME, PROGRAMMES } from './params.ts'
 import { BASE, clamp, energyUse, gdp, lv, pop, relation, sanctionBit, tie } from './state.ts'
-import { foodMade, foodNeed, forgetNear, perHead, tell } from './step.ts'
+import { foodMade, event, foodNeed, forgetNear, perHead, tell } from './step.ts'
 import { LINES, type Cause, type Country, type Line, type World } from './types.ts'
 
 /** Every order is used by the player and by the computer in the same way. */
@@ -100,23 +100,29 @@ export function mediations(w: World, i: number, j: number): number[] {
   return out
 }
 export function act(w: World, i: number, j: number, deed: Deed): boolean {
-  const k = canDo(w, i, j, deed), c = w.c[i]!
+  const k = canDo(w, i, j, deed)
   if (!k.ok) return false
-  c.capital -= k.capital
-  const t = tie(w, i, j), bit = sanctionBit(i, j)
+  w.c[i]!.capital -= k.capital
+  // The computer cannot sign for the player. The player gets an offer and decides.
+  if (w.player?.i === j && (deed === 'deal' || deed === 'pact')) { event(w, j, deed === 'deal' ? 'offer' : 'energyOffer', { with: i }); return true }
+  settle(w, i, j, deed, k.cost)
+  return true
+}
+/** The effect of a deed that both sides accepted. */
+export function settle(w: World, i: number, j: number, deed: Deed, cost: number) {
+  const c = w.c[i]!, t = tie(w, i, j), bit = sanctionBit(i, j)
   forgetNear(w)
   if (deed === 'deal') { t.deal = 1; tell(w, 'deal', i, 1, { with: j }) }
   else if (deed === 'pact') {
-    t.pact = 1; c.debt += k.cost; w.c[j]!.debt += k.cost
+    t.pact = 1; c.debt += cost; w.c[j]!.debt += cost
     // Shared projects: both sides gain clean supply at once worth more than they paid.
-    for (const x of [i, j]) { const o = w.c[x]!; o.clean = Math.min(o.clean + k.cost * 1.6 / (P.cleanPrice * w.cleanCost), energyUse(o)) }
+    for (const x of [i, j]) { const o = w.c[x]!; o.clean = Math.min(o.clean + cost * 1.6 / (P.cleanPrice * w.cleanCost), energyUse(o)) }
     tell(w, 'pact', i, 1, { with: j })
-  } else if (deed === 'aid') { c.aid.push({ to: j, left: aidYears * 12, cost: k.cost }); tell(w, 'aid', i, 1, { with: j }) }
+  } else if (deed === 'aid') { c.aid.push({ to: j, left: aidYears * 12, cost }); tell(w, 'aid', i, 1, { with: j }) }
   else if (deed === 'sanction') { t.sanction |= bit; t.deal = 0; t.pact = 0; t.tension = Math.min(100, t.tension + 8); tell(w, 'sanction', i, -1, { with: j }) }
   else if (deed === 'lift') { t.sanction &= ~bit; t.goodwill += 8; tell(w, 'lift', i, 1, { with: j }) }
   else if (deed === 'talks') calm(w, i, j, 16)
   else { const o = mediations(w, i, j)[0]!; calm(w, j, o, 14); c.mediated++; tie(w, i, j).goodwill += 5; tie(w, i, o).goodwill += 5; tell(w, 'mediate', i, 1, { with: j, other: o }) }
-  return true
 }
 function calm(w: World, a: number, b: number, by: number) {
   const t = tie(w, a, b)
