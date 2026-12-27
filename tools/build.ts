@@ -245,3 +245,13 @@ console.log(n, 'countries; real/derived/estimated', est)
 console.log(JSON.stringify(Object.fromEntries(['gdp','pop','co2','fossil','clean','elec','foodX','foodM','fuelX','fuelM','exports','imports','farm'].map(k => [k, +sum(out.map(c => c.f[k]![0])).toFixed(0)]))))
 for (const i of ['BRA', 'JPN', 'NGA', 'CHN', 'USA', 'DEU', 'TWN', 'PRK', 'VEN', 'ERI', 'SAU', 'IND', 'UKR', 'TUV']) { const c = out[idx[i]!]!; console.log(i, c.zone, keys.map(k => k + '=' + cell(c.f[k]!)).join(' ')) }
 const zones: Record<string, string[]> = {}; for (const c of out) (zones[c.zone] ??= []).push(c.iso3); console.log(Object.entries(zones).map(([k, v]) => k + ': ' + v.join(' ')).join('\n'))
+
+// --- Codes that join the map shapes to the countries --------------------------
+const codes = (json('baci.json') as { codes: Record<string, string> }).codes, ids: Record<string, string> = {}
+for (const [num, iso] of Object.entries(codes)) if (idx[iso] != null) ids[num.padStart(3, '0')] = iso
+// BACI uses its own numbers for some countries, and has none for a few small ones.
+Object.assign(ids, { '250': 'FRA', '840': 'USA', '356': 'IND', '578': 'NOR', '756': 'CHE', '158': 'TWN', '438': 'LIE', '492': 'MCO', '056': 'BEL', '442': 'LUX', '729': 'SDN', '728': 'SSD', '710': 'ZAF', '072': 'BWA', '426': 'LSO', '516': 'NAM', '748': 'SWZ', '380': 'ITA', '674': 'SMR', '020': 'AND' })
+const atlas = JSON.parse(readFileSync('node_modules/world-atlas/countries-50m.json', 'utf8')).objects.countries.geometries as { id?: string; properties: { name: string } }[]
+const drawn = new Set(atlas.map(g => g.properties.name === 'Kosovo' ? 'XKX' : ids[g.id ?? '']))
+console.log('no shape:', out.filter(c => !drawn.has(c.iso3)).map(c => c.iso3).join(' '))
+writeFileSync('data/map-ids.json', JSON.stringify(ids))
