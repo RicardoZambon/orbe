@@ -11,4 +11,9 @@ Each step ends with something playable.
 7. Play the final file in at least four places. Measure speed.
 8. Independent review. Fix. Publish.
 
-Not in the first version: a calm mode with materials to collect.
+All steps are done.
+
+## Open points
+
+- A calm mode with materials to collect is not in this version.
+- A real phone was not tested. Touch was tested in an emulated phone screen.
