@@ -9,6 +9,8 @@ export const BASIN = 6000, PUDDLE = 4
  *  A closed space fills up to the height of the opening. Open land gets a small puddle, not an endless sheet. */
 export function flow(w: World, from: readonly Place[], open: (x: number, y: number, z: number) => boolean): Place[] {
   const seen = new Set<string>(), out: Place[] = [], free = (x: number, y: number, z: number) => y > 0 && !seen.has(key(x, y, z)) && open(x, y, z), rest = (x: number, y: number, z: number) => !open(x, y, z) || seen.has(key(x, y, z))
+  // Places already known to run over. They save the same long search for every neighbour.
+  const over = new Set<string>(); let work = 0
   const take = (p: Place) => { seen.add(key(...p)); out.push(p) }
   let falls: Place[] = from.filter(p => free(...p)).sort((a, b) => b[1] - a[1])
   while (falls.length && out.length < BASIN) {
@@ -19,9 +21,10 @@ export function flow(w: World, from: readonly Place[], open: (x: number, y: numb
       for (const p of line) take(p); if (landed && line.length > 1) continue
       // Fill level by level from the floor, as long as the water stays inside walls.
       for (let level = y; level <= top; level++) {
-        const flat: Place[] = [], mark = new Set<string>([key(x, level, z)]), queue: [number, number, number][] = [[x, z, 0]]; let leaks = false
-        for (let i = 0; i < queue.length && !leaks; i++) { const [a, b, d] = queue[i]!; for (const [p, q] of SIDES) { const X = a + p, Z = b + q, k = key(X, level, Z); if (mark.has(k) || !free(X, level, Z)) continue; mark.add(k); if (!rest(X, level - 1, Z) || queue.length + out.length > BASIN) { leaks = true; break } flat.push([X, level, Z]); queue.push([X, Z, d + 1]) } }
+        const flat: Place[] = [], mark = new Set<string>([key(x, level, z)]), queue: [number, number, number][] = [[x, z, 0]]; let leaks = over.has(key(x, level, z)) || work > 40000
+        for (let i = 0; i < queue.length && !leaks; i++) { const [a, b, d] = queue[i]!; for (const [p, q] of SIDES) { const X = a + p, Z = b + q, k = key(X, level, Z); if (mark.has(k) || !free(X, level, Z)) continue; mark.add(k); if (!rest(X, level - 1, Z) || over.has(k) || ++work > 40000 || queue.length + out.length > BASIN) { leaks = true; break } flat.push([X, level, Z]); queue.push([X, Z, d + 1]) } }
         if (!leaks) { flat.forEach(take); continue }
+        for (const k of mark) over.add(k)
         // It runs over: a puddle around the fall, and it drops where the land is lower.
         const near: [number, number, number][] = [[x, z, 0]], done = new Set<string>([key(x, level, z)])
         for (let i = 0; i < near.length; i++) { const [a, b, d] = near[i]!; if (d >= PUDDLE) continue; for (const [p, q] of SIDES) { const X = a + p, Z = b + q, k = key(X, level, Z); if (done.has(k) || !free(X, level, Z)) continue; done.add(k); if (rest(X, level - 1, Z)) { take([X, level, Z]); near.push([X, Z, d + 1]) } else next.push([X, level, Z]) } }

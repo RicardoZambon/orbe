@@ -42,6 +42,7 @@ onBeforeUnmount(() => globe.close())
     <div class="side" :class="{ over: ui.started || spot.on }">
       <h1>Orbe</h1><p class="tag">{{ t('tagline') }}</p>
       <section v-if="ui.gift" class="gift"><canvas :ref="giftArt" width="240" height="170" /><div><h2>{{ t('giftTitle') }}</h2><p>{{ ui.gift.name[ui.set.lang] }}</p><div class="row"><button class="main" @click="s.keepGift(true)">{{ t('giftBuild') }}</button><button @click="s.keepGift(false)">{{ t('giftKeep') }}</button></div></div></section>
+      <p v-if="ui.word" class="warn" role="status">{{ t(ui.word) }}</p><p v-if="!ui.storeOk" class="warn">{{ t(ui.storeWhy) }}</p>
       <div class="find">
         <input v-model="q" type="search" :placeholder="t('search')" :aria-label="t('search')" @keydown.enter="enter" @keydown.down.prevent="at = Math.min(at + 1, found.length - 1)" @keydown.up.prevent="at = Math.max(0, at - 1)">
         <ul v-if="q"><li v-for="(v, i) in found" :key="i"><button :class="{ on: i === at }" @click="choose(v)">{{ name(v) }}</button></li><li v-if="!found.length" class="none">{{ t('none') }}</li></ul>

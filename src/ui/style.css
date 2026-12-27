@@ -54,3 +54,4 @@ input[type=search], .ask input { background: #fff; border: 1.5px solid var(--ink
 .pad button { display: grid; place-items: center; align-content: center; padding: .1rem !important; line-height: 1 } .pad svg { width: 22px; height: 22px } .pad small { font-size: .62rem; margin: 0 }
 @media (max-width: 760px) { .side .foot { display: block; position: absolute; right: 0; top: .9rem; z-index: 4 } }
 @media (pointer: coarse) and (max-width: 760px) and (orientation: portrait) { .guide { left: 5rem; right: .6rem; top: 4.1rem; width: auto } .guide ~ .bottom .hint:not(.note) { display: none } .guide ~ .bottom .hint { top: auto; bottom: 14.6rem; left: .6rem; right: 7.6rem } }
+.unsaved { position: absolute; left: .8rem; top: 4.3rem; background: var(--mark); color: #fff; border-color: var(--mark); padding: .2rem .6rem; font-size: .84rem } @media (pointer: coarse), (max-width: 760px) { .unsaved { top: auto; bottom: 14.8rem } }

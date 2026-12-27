@@ -70,11 +70,13 @@ const BOXES: Box[][] = Array.from({ length: 128 }, (_, k) => build(k & 15, k >> 
 export const boxesOf = (b: number): Box[] => BOXES[shapeOf(b) | turnOf(b) << 4]!
 export const solid = (b: number) => b !== 0 && !isWater(b) && !isPlant(b)
 
+/** Only a pillar has fewer turns than the others. */
+export const validTurn = (shape: number, turn: number) => turn >= 0 && turn <= (shape === Shape.pillar ? 2 : 7)
 /** The same block after a quarter turn to the right, seen from above. */
 export function turned(b: number, quarters = 1): number {
   const s = shapeOf(b), t = turnOf(b); quarters &= 3
   if (s === Shape.cube || s === Shape.slab || s === Shape.plant) return b
-  if (s === Shape.pillar) return t === 0 || !(quarters & 1) ? b : block(matOf(b), s, 3 - t)
+  if (s === Shape.pillar) return t === 0 || t > 2 || !(quarters & 1) ? b : block(matOf(b), s, 3 - t)
   return block(matOf(b), s, (t & 4) | (t + quarters & 3))
 }
 /** The same block in a mirror that swaps west and east. */

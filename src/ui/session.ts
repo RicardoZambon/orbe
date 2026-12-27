@@ -27,7 +27,7 @@ export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help' | 'parts
 export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; seasons: boolean; yearRuns: boolean; measure: boolean; aim: boolean }
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
-  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, photo: false, zoom: 72, share: null as null | { id: string; name: string; link: string; state: 'wait' | 'ok' | 'big'; copied: boolean }, gift: null as null | Kit, asking: '' as '' | 'kitName', kitName: '',
+  panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, photo: false, held: 0, word: '', zoom: 72, share: null as null | { id: string; name: string; link: string; state: 'wait' | 'ok' | 'big'; copied: boolean }, gift: null as null | Kit, asking: '' as '' | 'kitName', kitName: '',
   place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, far: false, lesson: -1, learned: 0, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, season: 'spring' as SeasonName, date: '', storeOk: true, storeWhy: 'noStore', started: false,
   set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, seasons: true, yearRuns: false, measure: false, aim: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
@@ -60,7 +60,7 @@ export class Session {
   async open() {
     // Only one page may write. A second one shows the world, but does not save.
     const first = await onlyPage()
-    try { const s = await Store.open(); this.take(await s.load()); if (first) this.store = s; else { ui.storeOk = false; ui.storeWhy = 'otherPage'; this.note('otherPage') } } catch { ui.storeOk = false }
+    try { const s = await Store.open(); this.take(await s.load()); if (first) this.store = s; else { ui.storeOk = false; ui.storeWhy = 'otherPage' } } catch { ui.storeOk = false }
     this.listen(); await this.readAddress(); addEventListener('hashchange', () => void this.readAddress())
   }
   // --- Saving ---
@@ -103,7 +103,7 @@ export class Session {
   land(lat: number, lon: number, o: { up?: number; yaw?: number; pitch?: number; hour?: number } = {}) {
     if (!this.earth) { this.when(() => this.land(lat, lon, o)); return }
     this.stream.clear(); const p = this.player; p.x = xOf(lon); p.z = zOf(lat); p.y = this.ground(p.x, p.z) + (o.up ?? 26); p.yaw = o.yaw ?? 0; p.pitch = o.pitch ?? -0.3; p.vx = p.vy = p.vz = 0; p.flying = true
-    this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; ui.lesson = -1; this.cancel(); this.play()
+    this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; ui.lesson = -1; this.unmirror(); this.cancel(); this.play()
   }
   /** The flattest dry place near a point. */
   flat(lat: number, lon: number, r = 90, size = 9): [number, number] {
@@ -117,10 +117,16 @@ export class Session {
     for (let j = -80; j <= 80; j += 2) for (let i = -80; i <= 80; i += 2) { const d = Math.hypot(i, j); if (d >= best) continue; this.earth.column(X + i, Z + j, this.col); if (this.col.w) { best = d; x = X + i; z = Z + j } }
     return [latOf(z + 13), lonOf(x)]
   }
-  play() { if (!this.earth) { this.when(() => this.play()); return } ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
+  play() { if (!this.earth) { this.when(() => this.play()); return } ui.panel = ''; ui.word = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
   lock() { if (touch || ui.photo || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
-  private noLock() { if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
-  show(p: Panel) { ui.panel = ui.panel === p ? '' : p; if (ui.panel) { this.keys.clear(); this.button = 0; document.exitPointerLock?.() } else this.lock() }
+  private refused = 0; private wasLocked = false
+  /** A browser may refuse once, for example just after Escape. Only a browser that always refuses gets the other controls. */
+  private noLock() { if (this.wasLocked && ++this.refused < 4) return; if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
+  /** Lets go of all keys, buttons and sticks. */
+  private release() { this.keys.clear(); this.button = 0; this.stick.x = this.stick.y = this.stick.up = 0; ui.held++ }
+  /** Is something open that takes the keys and the clicks? */
+  private get closed() { return !!ui.panel || !!ui.share || !!ui.asking }
+  show(p: Panel) { ui.panel = ui.panel === p ? '' : p; if (ui.panel) { this.release(); document.exitPointerLock?.() } else this.lock() }
   startLesson() { if (!this.earth) { this.when(() => this.startLesson()); return } const [a, b] = this.flat(-34.35, -54.2); this.land(a, b, { up: 14, pitch: -0.35, hour: 9.5 }); ui.lesson = 0; this.looked = this.walked = 0 }
 
   // --- Kits ---
@@ -128,7 +134,7 @@ export class Session {
   private listKits() { ui.kits = this.own.map(k => ({ id: k.id, name: { ...k.name }, n: allCells(k).length, s: k.steps.length })) }
   chooseKit(id: string) { const k = this.kit(id); if (!k) return; this.dropBuilding(); this.cancel(); this.placing = k; ui.kitting = true; this.play() }
   visit(id: string) { const k = this.kit(id); if (!k || k.lat === undefined) return; const [a, b] = id === 'stilts' || id === 'bridge' || id === 'torii' ? this.shore(k.lat, k.lon!) : this.flat(k.lat, k.lon!, 60); this.land(a, b, { up: 16 }); this.dropBuilding(); this.placing = k; ui.kitting = true }
-  saveKit(name: string) { if (!this.clip) return; const k = kitOf(this.clip, this.newId(), name.trim().slice(0, 60) || t('myKit')); if (!readKit(writeKit(k), k.id)) { this.note('kitBig'); ui.asking = ''; return } this.own.push(k); this.listKits(); this.note('kitSaved'); ui.asking = ''; void this.save(); if (ui.panel === '') this.lock() }
+  saveKit(name: string, stay = false) { if (!this.clip) return; const k = kitOf(this.clip, this.newId(), name.trim().slice(0, 60) || t('myKit')); if (!readKit(writeKit(k), k.id)) { this.note('kitBig'); ui.asking = ''; return } this.own.push(k); this.listKits(); this.note('kitSaved'); ui.asking = ''; void this.save(); if (ui.panel === '' && !stay) this.lock() }
   exportKit(id: string) { const k = this.kit(id); if (k) this.download(writeKit(k), `${k.name[ui.set.lang].normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase() || 'kit'}.orbe.json`) }
   private newId() { return `own${Date.now().toString(36)}${(this.made++).toString(36)}` }
   // --- Sharing: a file, or a link that holds the whole building. Nothing goes to a server. ---
@@ -138,15 +144,15 @@ export class Session {
   }
   async copyLink(field: HTMLInputElement | null) { if (!ui.share) return; try { await navigator.clipboard.writeText(ui.share.link) } catch { field?.select(); try { document.execCommand('copy') } catch { return } } if (ui.share) ui.share.copied = true }
   /** Shares what was just copied: it becomes an own kit first. */
-  shareClip() { if (!this.clip) return; const n = this.own.length; this.saveKit(t('myKit')); if (this.own.length > n) void this.share(this.own[n]!.id) }
+  shareClip() { if (!this.clip) return; const n = this.own.length; this.saveKit(t('myKit'), true); if (this.own.length > n) void this.share(this.own[n]!.id) }
   /** Looks for a building in the address of the page. */
-  async readAddress() { const m = /^#k=([\w-]+)$/.exec(location.hash); if (!m) return; const k = await fromLink(m[1]!, this.newId()); history.replaceState(null, '', location.pathname + location.search); if (k) { ui.gift = k; ui.panel = 'map' } else this.note('linkBad') }
+  async readAddress() { const m = /^#k=([\w-]+)$/.exec(location.hash); if (!m) return; const k = await fromLink(m[1]!, this.newId()); history.replaceState(null, '', location.pathname + location.search); if (k) { ui.gift = k; ui.panel = 'map' } else { ui.word = 'linkBad'; ui.panel = 'map' } }
   keepGift(build: boolean) {
-    const k = ui.gift; if (!k) return; this.own.push({ ...k, id: k.id }); this.listKits(); ui.gift = null; void this.save(); if (!build) { this.note('kitSaved'); return }
+    const k = ui.gift; if (!k) return; this.own.push({ ...k, id: k.id }); this.listKits(); ui.gift = null; void this.save(); if (!build) { ui.word = 'giftKept'; return }
     this.when(() => { if (!ui.started) { const [a, b] = this.flat(-34.35, -54.2, 90, Math.min(24, Math.max(9, k.size[0] >> 1))); this.land(a, b, { up: 12 + k.size[1] / 2, pitch: -0.5 }) } this.stamp(k.id) })
   }
   // --- Photos ---
-  photoMode() { ui.photo = !ui.photo; ui.panel = ''; this.cancel(); this.keys.clear(); this.button = 0; ui.zoom = this.view.camera.aspect < 1 ? 84 : 72; this.view.zoom(null); if (ui.photo) document.exitPointerLock?.(); else this.lock() }
+  photoMode() { ui.photo = !ui.photo; ui.panel = ''; this.cancel(); this.release(); this.cursor = null; this.view.marks(!ui.photo); ui.zoom = this.view.camera.aspect < 1 ? 84 : 72; this.view.zoom(null); if (ui.photo) document.exitPointerLock?.(); else this.lock() }
   zoom(v: number) { ui.zoom = Math.max(18, Math.min(100, v)); this.view.zoom(ui.zoom) }
   async takePhoto(send = false) {
     this.note('photoWait'); await new Promise(ok => setTimeout(ok, 60)); const blob = await this.view.photo(() => this.draw(0)); if (!blob) return; const name = `orbe-${ui.place.normalize('NFD').replace(/ \(.*/, '').replace(/[^\w]+/g, '-').toLowerCase() || 'foto'}.png`, file = new File([blob], name, { type: 'image/png' })
@@ -179,7 +185,8 @@ export class Session {
   /** Uses a kit or an own piece as a stamp. */
   stamp(id: string) { const k = this.kit(id); if (!k) return; this.cancel(); this.clip = { size: k.size, steps: k.steps }; ui.hasClip = true; ui.tool = 'paste'; this.play() }
   /** Everything is also built on the other side of a mirror that stands where the player aims. */
-  mirrorMode() { if (this.sym) { this.sym = null; ui.twin = false; this.note('twinOff') } else { const h = this.hit(); if (!h) { this.note('twinAim'); return } this.sym = facing(this.player.yaw) & 1 ? { axis: 'z', at: h.z * 2 } : { axis: 'x', at: h.x * 2 }; ui.twin = true; this.note('twinOn') } this.view.mirror(this.sym && { ...this.sym, x: this.player.x, y: this.player.y, z: this.player.z }); this.ghostKey = '' }
+  private unmirror() { this.sym = null; ui.twin = false; this.view?.mirror(null); this.ghostKey = '' }
+  mirrorMode() { if (this.sym) { this.unmirror(); this.note('twinOff') } else { const h = this.hit(); if (!h) { this.note('twinAim'); return } this.sym = facing(this.player.yaw) & 1 ? { axis: 'z', at: h.z * 2 } : { axis: 'x', at: h.x * 2 }; ui.twin = true; this.note('twinOn') } this.view.mirror(this.sym && { ...this.sym, x: this.player.x, y: this.player.y, z: this.player.z }); this.ghostKey = '' }
   /** Stops what is half done. Returns true when there was something. */
   cancel(): boolean { const was = !!this.anchor || !!this.placing; this.anchor = null; ui.anchor = false; this.lift = ui.height = 0; this.placing = null; ui.kitting = false; this.extra = 0; this.pasteTurn = 0; this.pasteFlip = false; this.ghostKey = ''; return was }
   turn() { if (this.placing || ui.tool === 'paste' || ui.tool === 'part') this.pasteTurn = this.pasteTurn + 1 & 3; else this.extra = this.extra + 1 & 3; this.ghostKey = '' }
@@ -212,15 +219,17 @@ export class Session {
     const a = this.anchor!, p = this.player, [dx, dy, dz] = this.dir(), t = (a[1] + 0.5 - p.eyeY) / dy; if (t > 0 && t < 90) return [Math.floor(p.x + dx * t), a[1], Math.floor(p.z + dz * t)]
     const h = this.hit(); return h ? [h.x, a[1], h.z] : null
   }
+  private shaped: { base: Model; turns: number; flip: boolean; m: Model } | null = null; private shown: { m: Model; at: P3 } | null = null
   private spot(): { m: Model; x: number; y: number; z: number } | null {
     const base = this.placing ?? this.clip, h = this.hit(); if (!base || !h) return null
-    let m: Model = base; const turns = this.placing ? facing(this.player.yaw) + this.pasteTurn : this.pasteTurn; if (this.pasteFlip) m = mirrorModel(m); for (let i = 0; i < (turns & 3); i++) m = turnModel(m)
+    const turns = (this.placing ? facing(this.player.yaw) + this.pasteTurn : this.pasteTurn) & 3, last = this.shaped; let m: Model
+    if (last && last.base === base && last.turns === turns && last.flip === this.pasteFlip) m = last.m; else { m = this.pasteFlip ? mirrorModel(base) : base; for (let i = 0; i < turns; i++) m = turnModel(m); this.shaped = { base, turns, flip: this.pasteFlip, m } }
     const y = (h.ny > 0 && !isPlant(h.b) ? h.y + 1 : h.ny ? h.y : h.y) + this.lift; return { m, x: h.x - (m.size[0] >> 1), y: Math.max(1, y), z: h.z - (m.size[2] >> 1) }
   }
   /** The large piece under the aim: its blocks, and the ground that must go. */
   private room(): { cells: Cell[]; at: P3; key: string } | null {
     const h = this.hit(), p = this.player, part = partOf(ui.part); if (!h || !part) return null
-    let g = this.grid; if (g && Math.hypot(g[0] - h.x, g[2] - h.z) > 48) g = null
+    let g = this.grid; if (g) g = [g[0] + Math.round((h.x - g[0]) / W) * W, g[1], g[2]]; if (g && Math.hypot(g[0] - h.x, g[2] - h.z) > 48) g = null
     if (g) g = [g[0], g[1], g[2]]; const r = roomAt(h, this.dir(), [p.x, p.eyeY, p.z], g), at: P3 = [r.at[0], r.at[1], r.at[2]]; if (isPlant(h.b) && h.ny > 0) at[1] -= g ? 0 : 1
     // Roofs go on top of the walls that are already there, on the side of the wall where the house is.
     let side = r.side
@@ -235,7 +244,7 @@ export class Session {
     return { cells, at, key: `${at},${turns},${flip},${part.id},${this.mat()}` }
   }
   /** Hills and plants inside a new room go away. What the player has built stays. */
-  private digRoom(at: P3): Cell[] { const out: Cell[] = []; for (let y = 1; y < 4; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) { const X = at[0] + x, Y = at[1] + y, Z = at[2] + z, b = this.world.get(X, Y, Z); if (b && !isWater(b) && !this.world.edited(X, Y, Z)) out.push([X, Y, Z, 0]) } return out }
+  private digRoom(at: P3): Cell[] { const all: Cell[] = []; for (let y = 1; y < 4; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) all.push([at[0] + x, at[1] + y, at[2] + z, 0]); return this.both(all).filter(([x, y, z]) => { const b = this.world.get(x, y, z); return b && !isWater(b) && !this.world.edited(x, y, z) }) }
   private both(c: readonly Cell[]) { return twin(c, this.sym) }
   /** Does the main or second action where the player looks. */
   act(kind: 'place' | 'remove', repeat = false) {
@@ -247,7 +256,7 @@ export class Session {
       if (repeat) return; const r = this.room(); if (!r) return
       const cells = this.both(r.cells); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
       if (kind === 'remove') { if (this.history.apply(emptied(this.world, cells.filter(([x, y, z, b]) => b && this.world.get(x, y, z) === b).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(1); return }
-      this.grid = r.at; this.ghostKey = ''; if (this.history.apply([...(ui.part === 'floor' ? this.both(this.digRoom(r.at)) : []), ...cells])) this.sound.place(cells.find(c => c[3])![3]); return
+      this.grid = r.at; this.ghostKey = ''; if (this.history.apply([...(ui.part === 'floor' ? this.digRoom(r.at) : []), ...cells])) this.sound.place(cells.find(c => c[3])![3]); return
     }
     const h = kind === 'remove' && this.mat() === WATER && ui.tool === 'block' ? this.wetHit() : this.hit()
     if (ui.tool === 'block') {
@@ -255,7 +264,7 @@ export class Session {
       if (kind === 'remove') { if (this.history.apply(isWater(h.b) ? this.both([[h.x, h.y, h.z, 0]]) : emptied(this.world, this.both([[h.x, h.y, h.z, 0]]).map(c => [c[0], c[1], c[2]] as const)))) this.sound.remove(h.b); return }
       if (this.mat() === WATER) { const n = placeAt(h, WATER, 0, 0, 0), c = poured(this.world, n.x, n.y, n.z); if (this.history.apply(c)) this.sound.splash(); return }
       const n = this.newBlock(h), solidShape = !isPlant(n.b); if (solidShape && this.player.touches(n.x, n.y, n.z) && !this.player.flying) return
-      if (this.history.apply(this.both([[n.x, n.y, n.z, n.b]]))) this.sound.place(n.b); return
+      const pair = this.both([[n.x, n.y, n.z, n.b]]); if (pair.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } if (this.history.apply(pair)) this.sound.place(n.b); return
     }
     if (repeat) return
     if (!this.anchor) { if (!h) return; const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
@@ -276,27 +285,32 @@ export class Session {
   }
   /** See-through blocks for the current tool. Drawn again only when something changed. */
   private ghosts() {
-    if (ui.photo) { if (this.ghostKey !== 'photo') { this.ghostKey = 'photo'; this.view.showGhost([]) } this.view.aim(null); return }
+    if (ui.photo) { if (this.ghostKey !== 'photo') { this.ghostKey = 'photo'; this.shown = null; this.view.showGhost([]) } this.view.aim(null); return }
     const h = ui.playing && !ui.panel ? this.hit() : null, v = this.view; let key = '', list: (readonly [number, number, number, number, boolean?])[] = [], aim: { x: number; y: number; z: number } | null = null
-    if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) list = this.both(moved(s.m, s.x, s.y, s.z)) }
+    if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) {
+      // The picture is built once and then moves with the aim. A very large one shows only its edges.
+      if (this.shown?.m === s.m && !this.sym && this.ghostKey) { const o = this.shown.at; v.moveGhost(s.x - o[0], s.y - o[1], s.z - o[2]); this.ghostKey = key; v.aim(null); return }
+      const all = allCells(s.m); if (all.length > 12000) { const [w, t, d] = s.m.size, c = M.clothred!; for (let y = 0; y < t; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) if (+(x % (w - 1 || 1) === 0) + +(y % (t - 1 || 1) === 0) + +(z % (d - 1 || 1) === 0) > 1) list.push([x + s.x, y + s.y, z + s.z, c]); else x = x < w - 1 && x > 0 ? w - 2 : x } else list = this.both(moved(s.m, s.x, s.y, s.z))
+      this.ghostKey = key; v.showGhost(list); this.shown = this.sym ? null : { m: s.m, at: [s.x, s.y, s.z] }; v.aim(null); return
+    } }
     else if (ui.tool === 'part') { const r = this.room(); key = r ? `p${r.key}` : ''; if (r && key !== this.ghostKey) list = this.both(r.cells).filter(c => c[3]) }
     else if (this.anchor) { const e = this.end(), b = this.anchorKind === 'remove' || ui.tool === 'copy' ? M.clothred! : this.mat(); key = e ? `t${e},${this.lift},${b}` : ''; if (e && key !== this.ghostKey) { let c = cellsOf(ui.tool === 'copy' || (ui.tool === 'box') ? 'room' : ui.tool, this.anchor, e, this.lift); if (c.length > 9000) c = c.filter(([x, y, z]) => (x + y + z) % 5 === 0); list = this.both(c.map(([x, y, z]) => [x, y, z, b] as const)).map(([x, y, z]) => [x, y, z, b, this.anchorKind === 'remove' || ui.tool === 'copy'] as const) } }
     else if (this.building && !this.building.done) { const c = this.piece(); key = `b${this.building.step},${this.building.left.length},${c}`; if (key !== this.ghostKey) list = this.building.left.map(q => [q[0], q[1], q[2], q[3], q === c] as const); aim = c ? { x: c[0], y: c[1], z: c[2] } : h }
     else { aim = h; key = 'n' }
-    if (key !== this.ghostKey) { this.ghostKey = key; v.showGhost(list) } v.aim(aim)
+    if (key !== this.ghostKey) { this.ghostKey = key; this.shown = null; v.showGhost(list) } v.aim(aim)
   }
 
   // --- Input ---
   private listen() {
     const c = this.canvas, k = this.keys
-    addEventListener('blur', () => { k.clear(); this.button = 0 }); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save(true) }); addEventListener('pagehide', () => void this.save(true))
-    document.addEventListener('pointerlockchange', () => { ui.locked = document.pointerLockElement === c; this.button = 0; k.clear() }); document.addEventListener('pointerlockerror', () => this.noLock())
+    addEventListener('blur', () => this.release()); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save(true) }); addEventListener('pagehide', () => void this.save(true))
+    document.addEventListener('pointerlockchange', () => { ui.locked = document.pointerLockElement === c; this.button = 0; k.clear(); if (ui.locked) { this.wasLocked = true; this.refused = 0; this.cursor = null } }); document.addEventListener('pointerlockerror', () => this.noLock())
     c.addEventListener('contextmenu', e => e.preventDefault())
-    addEventListener('wheel', e => { if (ui.panel || !ui.playing) return; if (ui.photo) { this.zoom(ui.zoom * (e.deltaY < 0 ? 0.92 : 1.08)); return } this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })
+    addEventListener('wheel', e => { if (this.closed || !ui.playing) return; if (ui.photo) { this.zoom(ui.zoom * (e.deltaY < 0 ? 0.92 : 1.08)); return } this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })
     let down: { x: number; y: number; moved: boolean; b: number } | null = null
     if (!touch) {
       c.addEventListener('mousedown', e => {
-        if (ui.panel || !ui.playing) return; e.preventDefault(); this.sound.wake()
+        if (this.closed || !ui.playing) return; e.preventDefault(); this.sound.wake()
         if (ui.photo) { down = { x: e.clientX, y: e.clientY, moved: true, b: 0 }; return }
         if (ui.locked) { if (e.button === 1) { this.pick(); return } this.button = e.button === 2 ? 2 : 1; this.buttonAt = performance.now(); this.wait = 0.28; this.act(e.button === 2 ? 'place' : 'remove') }
         else if (ui.noLock) { this.cursor = [e.clientX, e.clientY]; down = { x: e.clientX, y: e.clientY, moved: false, b: e.button } } else this.lock()
@@ -308,24 +322,27 @@ export class Session {
       addEventListener('mouseup', () => { this.button = 0; if (down && !down.moved) { if (down.b === 1) this.pick(); else this.act(down.b === 2 ? 'place' : 'remove') } down = null })
     } else this.touches()
     addEventListener('keydown', e => {
-      if ((e.target as HTMLElement).closest?.('input')) return
-      const code = e.code
-      if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo() } if (code === 'KeyY') { e.preventDefault(); this.redo() } return }
+      const code = e.code, on = (e.target as HTMLElement).closest?.('input, button, a, summary') as HTMLInputElement | null, writes = on?.tagName === 'INPUT' && !['range', 'checkbox'].includes(on.type)
+      if (code === 'Escape' && ui.playing && !(writes && on!.type === 'search')) { if (ui.share) ui.share = null; else if (ui.asking) ui.asking = ''; else if (ui.photo) this.photoMode(); else if (ui.panel) this.show(ui.panel); else this.cancel(); return }
+      if (writes || (on?.type === 'range' && code.startsWith('Arrow')) || (on && on.type !== 'range' && (code === 'Enter' || code === 'Space'))) return
+      if (e.ctrlKey || e.metaKey) { if (this.closed || ui.photo || !ui.playing) return; if (code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo() } if (code === 'KeyY') { e.preventDefault(); this.redo() } return }
       if (!ui.playing) return
-      if (code === 'Escape') { if (ui.share) ui.share = null; else if (ui.photo) this.photoMode(); else if (ui.asking) ui.asking = ''; else if (ui.panel) this.show(ui.panel); else this.cancel(); return }
-      if (code === 'KeyM' || code === 'KeyT' || code === 'KeyU' || code === 'KeyH') { this.show(({ KeyM: 'map', KeyT: 'materials', KeyU: 'kits', KeyH: 'help' } as const)[code]); return }
-      if (ui.panel || ui.share) return; k.add(code)
+      if (ui.share || ui.asking) return
+      if (code === 'KeyM' || code === 'KeyT' || code === 'KeyU' || code === 'KeyH') { if (ui.photo) return; this.show(({ KeyM: 'map', KeyT: 'materials', KeyU: 'kits', KeyH: 'help' } as const)[code]); return }
+      if (ui.panel) return; k.add(code)
       if (code === 'Space' || code.startsWith('Arrow') || code === 'Tab') e.preventDefault(); if (e.repeat) return
       if (ui.photo) { if (code === 'KeyP') this.photoMode(); if (code === 'Enter') void this.takePhoto(); return }
       if (/^Digit[1-9]$/.test(code)) { ui.slot = Number(code[5]) - 1; this.ghostKey = '' }
       const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), Tab: () => this.show('parts'), Digit0: () => this.mirrorMode(), KeyP: () => this.photoMode(), Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
     })
     addEventListener('keyup', e => k.delete(e.code))
+    // A button that was clicked gives the keyboard back, or Space would press it again.
+    addEventListener('click', e => { const b = (e.target as HTMLElement).closest?.('button, input[type=range], input[type=checkbox]') as HTMLElement | null; if (e.detail && b && !this.closed) b.blur() })
   }
   look(dx: number, dy: number) { const p = this.player, s = 0.0023 * ui.set.mouse; p.yaw -= dx * s; p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - dy * s)); this.looked += Math.abs(dx) + Math.abs(dy) }
   private touches() {
     const c = this.canvas; let id = -1, x = 0, y = 0, sx = 0, sy = 0, moved = false, timer = 0, pinch: [number, number, number, number] | null = null
-    c.addEventListener('pointerdown', e => { if (ui.panel || !ui.playing) return; this.sound.wake(); if (id >= 0) { if (ui.photo) pinch = [e.clientX, e.clientY, 0, e.pointerId]; return } id = e.pointerId; x = sx = e.clientX; y = sy = e.clientY; moved = false; clearTimeout(timer); timer = window.setTimeout(() => { if (id >= 0 && !moved && !ui.photo && !ui.set.aim) { this.cursor = [x, y]; this.act('remove'); moved = true; navigator.vibrate?.(15) } }, 420) })
+    c.addEventListener('pointerdown', e => { if (this.closed || !ui.playing) return; this.sound.wake(); if (id >= 0) { if (ui.photo) pinch = [e.clientX, e.clientY, 0, e.pointerId]; return } id = e.pointerId; x = sx = e.clientX; y = sy = e.clientY; moved = false; clearTimeout(timer); timer = window.setTimeout(() => { if (id >= 0 && !moved && !ui.photo && !ui.set.aim) { this.cursor = [x, y]; this.act('remove'); moved = true; navigator.vibrate?.(15) } }, 420) })
     addEventListener('pointermove', e => { if (pinch && (e.pointerId === id || e.pointerId === pinch[3])) { if (e.pointerId === id) { x = e.clientX; y = e.clientY } else { pinch[0] = e.clientX; pinch[1] = e.clientY } const d = Math.hypot(x - pinch[0], y - pinch[1]); if (pinch[2]) this.zoom(ui.zoom * pinch[2] / d); pinch[2] = d; moved = true; return } if (e.pointerId !== id) return; if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) moved = true; if (moved) this.look((e.clientX - x) * -2.2, (e.clientY - y) * -2.2); this.cursor = ui.set.aim ? null : [e.clientX, e.clientY]; x = e.clientX; y = e.clientY })
     const up = (e: PointerEvent) => { if (pinch) { pinch = null; id = -1; clearTimeout(timer); return } if (e.pointerId !== id) return; id = -1; clearTimeout(timer); if (!moved && e.type === 'pointerup' && !ui.photo && !ui.set.aim) { this.cursor = [e.clientX, e.clientY]; this.act('place') } }; addEventListener('pointerup', up); addEventListener('pointercancel', up)
   }
@@ -339,7 +356,7 @@ export class Session {
     if (ui.ready < 1) ui.ready = ready > 0.6 ? 1 : ready
     if (!ui.panel) p.update(this.world, { ahead: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - this.stick.y, side: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, up: on('Space', 'KeyE') - on('KeyQ') + this.stick.up, run: on('ShiftLeft', 'ShiftRight') > 0 || Math.hypot(this.stick.x, this.stick.y) > 0.96 }, dt)
     ui.flying = p.flying; this.walked += Math.hypot(p.x - x0, p.z - z0, p.y - y0)
-    if (this.button && !ui.panel && (this.wait -= dt) < 0 && now - this.buttonAt > 260) { this.wait = 0.11; this.act(this.button === 2 ? 'place' : 'remove', true) }
+    if (this.button && !this.closed && (this.wait -= dt) < 0 && now - this.buttonAt > 260) { this.wait = 0.11; this.act(this.button === 2 ? 'place' : 'remove', true) }
     if (ui.lesson >= 0) ui.learned = ui.lesson === 0 ? Math.min(1, this.looked / 260) : ui.lesson === 1 ? Math.min(1, this.walked / 9) : 0
     if (ui.lesson === 0 && this.looked > 260) { ui.lesson = 1; this.walked = 0 } if (ui.lesson === 1 && this.walked > 9) ui.lesson = 2
     // The house stays in the hand until it stands, also after Escape or another tool.
@@ -358,7 +375,7 @@ export class Session {
   aimMode() { ui.set.aim = !ui.set.aim; this.cursor = null; this.ghostKey = '' }
   private slow(now: number) {
     const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
-    this.watchBuilding(); const b = this.building; ui.far = !!b && Math.hypot(b.site.x - p.x, b.site.z - p.z) > 160; ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
+    this.watchBuilding(); const b = this.building; ui.far = !!b && Math.hypot(b.site.x - p.x, b.site.z - p.z) > 160; if (this.sym) { let d = (this.sym.axis === 'x' ? p.x : p.z) - this.sym.at / 2; if (this.sym.axis === 'x') d -= Math.round(d / W) * W; if (Math.abs(d) > 90) { this.unmirror(); this.note('twinFar') } } ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
     this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather && ui.lesson < 0 ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
     this.dates(); ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
     const n = this.places.near(p.x, p.z, this.col.coast < 0.5 ? 'cs' : 'c', 1, 2500)[0], num = (v: number) => Math.abs(v).toFixed(1).replace('.', ui.set.lang === 'pt' ? ',' : '.'); ui.place = n ? n.p[ui.set.lang === 'pt' ? 1 : 2] + (n.p[0] === 'c' && n.km > 12 ? ` (${Math.round(n.km)} km)` : '') : ''

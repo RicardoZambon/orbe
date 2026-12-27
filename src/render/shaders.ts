@@ -76,9 +76,9 @@ bool covered(vec2 w) { vec2 off = abs(w - uCentre); const float e = 0.008; retur
 #endif
 ${COMMON}
 ${LIGHTING}
-/** Colour of the season. uYear is the winter and the autumn of the northern half, or 0 when seasons are off. */
+/** Colour of the season. uYear is the winter and the autumn of the northern half, or 9 when seasons are off. */
 vec3 season(vec3 a, vec3 cell, float open) {
-  int what = int(uReact[int(vLayer + 0.5) / 2] + 0.5); if (what == 0) return a;
+  int what = int(uReact[int(vLayer + 0.5) / 2] + 0.5); if (what == 0 || uYear.x > 2.0) return a;
   vec3 w = vCell + vLocal; vec4 s = texture(tSeason, w.xz / vec2(16384.0, 12032.0)); float side = s.a * 2.0 - 1.0, r = h21(cell) - 0.5, winter = uYear.x * side, fall = uYear.y * side, l = dot(a, vec3(0.3, 0.55, 0.15));
   if (what == 2 || what > 5) {
     vec3 green = what == 2 ? a : l * vec3(0.72, 1.02, 0.4); if (what == 7) a = mix(a, green, s.g); if (what == 6) a = mix(a, green, s.g * (1.0 - smoothstep(0.45, 0.8, -fall)));

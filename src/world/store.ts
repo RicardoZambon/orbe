@@ -38,7 +38,7 @@ export class World {
   }
   /** Changes one block. Returns the old block, or -1 when nothing changed. */
   set(x: number, y: number, z: number, b: number): number {
-    x = wrapX(x); if (y < 1 || y >= TOP || z < 0 || z >= H) return -1
+    x = wrapX(x); if (y < 1 || y >= TOP || z < 0 || z >= H || !(b >= 0 && b < 16384)) return -1
     const cx = x >> 5, cz = z >> 5, key = chunkKey(cx, cz), c = this.chunks.get(key), i = x & 31, k = z & 31, at = i + k * 32 + y * 1024
     if (!c) return -1
     const old = this.get(x, y, z); if (old === b) return -1

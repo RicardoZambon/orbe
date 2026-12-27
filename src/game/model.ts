@@ -1,4 +1,4 @@
-import { MATERIALS, WATER, isWater, matOf, mirrored, shapeOf, turned, turnOf } from '../world/blocks.ts'
+import { MATERIALS, WATER, isWater, matOf, mirrored, shapeOf, turned, turnOf, validTurn } from '../world/blocks.ts'
 import type { World } from '../world/store.ts'
 import type { Cell } from './history.ts'
 export type Text = { pt: string; en: string }
@@ -44,7 +44,7 @@ export function readKit(source: string, id: string): Kit | null {
   for (const s of f.steps as { name?: unknown; blocks?: unknown }[]) {
     if (!s || !Array.isArray(s.blocks) || s.blocks.length % 6) return null
     const cells: Cell[] = [], v = s.blocks as number[]; if ((n += v.length / 6) > 200000) return null
-    for (let i = 0; i < v.length; i += 6) { const [x, y, z, m, shape, turn] = v.slice(i, i + 6) as [number, number, number, number, number, number], id = ids[m]; if (![x, y, z, shape, turn].every(k => Number.isInteger(k) && k >= 0) || x >= size[0]! || y >= size[1]! || z >= size[2]! || !id || shape > 7 || turn > 7 || (id === WATER && shape)) return null; cells.push([x, y, z, id | shape << 7 | turn << 11]) }
+    for (let i = 0; i < v.length; i += 6) { const [x, y, z, m, shape, turn] = v.slice(i, i + 6) as [number, number, number, number, number, number], id = ids[m]; if (![x, y, z, shape, turn].every(k => Number.isInteger(k) && k >= 0) || x >= size[0]! || y >= size[1]! || z >= size[2]! || !id || shape > 7 || !validTurn(shape, turn) || (id === WATER && shape)) return null; cells.push([x, y, z, id | shape << 7 | turn << 11]) }
     if (cells.length) steps.push({ name: text(s.name), cells })
   }
   return steps.length ? { id, name: text(f.name), size: size as Kit['size'], steps, own: true } : null

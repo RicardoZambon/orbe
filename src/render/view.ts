@@ -54,7 +54,7 @@ export class View {
   /** The climate of the whole Earth, for the colours of the seasons. */
   setClimate(map: Uint8Array<ArrayBuffer>) { const x = new T.DataTexture(map, MW, MH, T.RGBAFormat); x.wrapS = T.RepeatWrapping; x.minFilter = x.magFilter = T.LinearFilter; x.needsUpdate = true; this.U.tSeason!.value = x }
   /** The day of the year, or null when the seasons are turned off. */
-  year(day: number | null) { const a = ((day ?? 0) - 15) / 365 * 2 * Math.PI; (this.U.uYear!.value as T.Vector2).set(day === null ? 0 : Math.cos(a), day === null ? 0 : -Math.sin(a)) }
+  year(day: number | null) { const a = ((day ?? 0) - 15) / 365 * 2 * Math.PI; (this.U.uYear!.value as T.Vector2).set(day === null ? 9 : Math.cos(a), day === null ? 9 : -Math.sin(a)) }
   setQuality(q: Quality) {
     this.quality = q; this.stream.radius = q.radius; this.stream.farRange = [Math.min(768, q.far), q.far]; this.shadow?.dispose(); this.shadow = null
     if (q.shadow) { const d = new T.DepthTexture(q.shadow, q.shadow, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; this.shadow = new T.WebGLRenderTarget(q.shadow, q.shadow, { depthTexture: d, stencilBuffer: false }) }
@@ -111,17 +111,21 @@ export class View {
   private glassPane: T.Mesh | null = null
   /** Shows where the mirror of the symmetric building stands. */
   mirror(s: { axis: 'x' | 'z'; at: number; x: number; y: number; z: number } | null) {
-    if (this.glassPane) { this.glassPane.removeFromParent(); this.glassPane.geometry.dispose(); this.glassPane = null } if (!s) return
+    if (this.glassPane) { this.glassPane.removeFromParent(); this.glassPane.geometry.dispose(); (this.glassPane.material as T.Material).dispose(); this.glassPane = null } if (!s) return
     const m = this.glassPane = new T.Mesh(new T.PlaneGeometry(64, 40, 16, 10), new T.MeshBasicMaterial({ color: 0xc2307f, wireframe: true, transparent: true, opacity: 0.4 })); if (s.axis === 'x') m.rotation.y = Math.PI / 2; m.position.set(s.axis === 'x' ? s.at / 2 + 0.5 : s.x, s.y + 6, s.axis === 'z' ? s.at / 2 + 0.5 : s.z); this.over.add(m)
   }
   aim(at: { x: number; y: number; z: number } | null) { this.box.visible = !!at; if (at) this.box.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5) }
+  /** Shows or hides the marks of the tools, for photos. */
+  marks(on: boolean) { if (this.glassPane) this.glassPane.visible = on }
+  /** Moves the see-through blocks from the place where they were built. */
+  moveGhost(x: number, y: number, z: number) { for (const g of this.ghost) { const o = g.userData.at as [number, number, number]; g.position.set(o[0] + x, o[1] + y, o[2] + z); g.updateMatrix() } }
   /** Shows see-through blocks. `strong` ones are the next to place. */
   showGhost(list: readonly (readonly [x: number, y: number, z: number, b: number, strong?: boolean])[]) {
     for (const g of this.ghost) this.kill(g); this.ghost.length = 0
     const P = 34, groups = new Map<string, { blocks: Uint16Array; x: number; y: number; z: number; strong: boolean }>()
     for (const [x, y, z, b, strong = false] of list) { const i = Math.floor(x / 32), j = Math.floor(y / 32), k = Math.floor(z / 32), id = `${i},${j},${k},${strong}`; let g = groups.get(id); if (!g) groups.set(id, g = { blocks: new Uint16Array(P ** 3), x: i * 32, y: j * 32, z: k * 32, strong }); g.blocks[(y - g.y + 1) * P * P + (z - g.z + 1) * P + x - g.x + 1] = b }
     const tops = new Uint8Array(P * P)
-    for (const g of groups.values()) { const m = meshSection(g.blocks, tops, 0); for (const part of [m.solid, m.water]) if (part) { const o = this.mesh(part, g.strong ? this.ghostHere : this.ghostMat, g.x, g.y, g.z, 32, 0, 32); o.renderOrder = g.strong ? 9 : 8; this.over.add(o); this.ghost.push(o) } }
+    for (const g of groups.values()) { const m = meshSection(g.blocks, tops, 0); for (const part of [m.solid, m.water]) if (part) { const o = this.mesh(part, g.strong ? this.ghostHere : this.ghostMat, g.x, g.y, g.z, 32, 0, 32); o.renderOrder = g.strong ? 9 : 8; o.userData.at = [g.x, g.y, g.z]; this.over.add(o); this.ghost.push(o) } }
   }
   private cloudShape(level: number): T.InstancedBufferGeometry {
     const old = this.cloudGeo.get(level); if (old) return old

@@ -1,4 +1,4 @@
-import { material, matOf, shapeOf, turnOf, WATER, block } from '../world/blocks.ts'
+import { material, matOf, shapeOf, turnOf, validTurn, WATER, block } from '../world/blocks.ts'
 import type { Cell } from './history.ts'
 import { allCells, kitOf, type Kit } from './model.ts'
 /** A small building as text for a link. Everything is inside the link: nothing is sent to a server. */
@@ -27,7 +27,7 @@ export async function fromLink(text: string, id: string): Promise<Kit | null> {
     let p = 2 + b[1]!; const name = new TextDecoder().decode(b.subarray(2, p)).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60), num = () => { let v = 0, s = 0; for (;;) { const c = b[p++]; if (c === undefined || s > 21) throw new Error('cut'); v |= (c & 127) << s; if (c < 128) return v; s += 7 } }
     const [w, h, d] = [b[p++]!, b[p++]!, b[p++]!]; if (!w || !h || !d || w > 128 || h > 200 || d > 128) return null
     const kinds: number[] = [], many = num(); if (!many || many > 2000) return null
-    for (let i = 0; i < many; i++) { const v = b[p++]! | b[p++]! << 8, m = matOf(v), s = shapeOf(v); if (!Number.isInteger(v) || !material(m) || s > 7 || (m === WATER && v !== WATER) || block(m, s, turnOf(v)) !== v) return null; kinds.push(v) }
+    for (let i = 0; i < many; i++) { const v = b[p++]! | b[p++]! << 8, m = matOf(v), s = shapeOf(v); if (!Number.isInteger(v) || !material(m) || s > 7 || !validTurn(s, turnOf(v)) || (m === WATER && v !== WATER) || block(m, s, turnOf(v)) !== v) return null; kinds.push(v) }
     const cells: Cell[] = []; let i = 0
     while (i < w * h * d) { const v = num(), n = num(); if (!n || i + n > w * h * d || v > many) return null; if (v) { if (cells.length + n > 60000) return null; for (let k = i; k < i + n; k++) cells.push([k % w, Math.floor(k / (w * d)), Math.floor(k / w) % d, kinds[v - 1]!]) } i += n }
     return cells.length ? kitOf({ size: [w, h, d], steps: [{ name: { pt: '', en: '' }, cells }] }, id, name || 'Orbe') : null

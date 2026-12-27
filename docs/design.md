@@ -22,13 +22,13 @@ A block is a material and a shape: cube, slab, stairs, slope, pillar, panel and 
 - single block, line, floor, wall, hollow box, full box
 - copy, paste, turn and mirror
 - picker
-- symmetry: everything is built on both sides of a line
+- symmetry: blocks, pieces and stamps are built on both sides of a line. Kits and poured water are not
 
 **Large pieces** are 20 parts of a house or a garden. They snap to a grid of four blocks. A roof finds the walls below it and turns to the right side. The pieces use the material chosen in the bar.
 
 **Stamps** place a finished building in one click. Own buildings and the kits can be stamps.
 
-**Water** falls and fills closed basins. On open land it stays a small puddle. When a wall of a basin opens, the water runs out.
+**Water** falls and fills closed basins. On open land it stays a small puddle. When a wall of a basin opens, water runs on into the space behind it. The basin itself stays full.
 
 **Kits** are step-by-step models. The next pieces appear as pink see-through blocks, and a click on one places it. There are nine: small house, stilt house, lighthouse, torii gate, windmill, stone bridge, small temple, yurt and mud tower. Each kit belongs to a region. Any building can become a kit, and a kit can be a file.
 
