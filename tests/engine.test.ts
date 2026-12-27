@@ -156,6 +156,7 @@ describe('30 years', () => {
       expect(c.clean / energyUse(c), id).toBeLessThanOrEqual(1.0001)
       expect(perHead(c) / (INFO[i]!.f.gdp! / INFO[i]!.f.pop! * 1000), id).toBeGreaterThan(0.4)
       expect(perHead(c) / (INFO[i]!.f.gdp! / INFO[i]!.f.pop! * 1000), id).toBeLessThan(8)
+      expect(pop(c) / INFO[i]!.f.pop!, id).toBeGreaterThan(0.55); expect(pop(c) / INFO[i]!.f.pop!, id).toBeLessThan(2.6)
       expect(c.debt / gdp(c), id).toBeLessThan(4); expect(clamp(c.support, 0, 100)).toBe(c.support)
     }
   })

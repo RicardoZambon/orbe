@@ -208,15 +208,15 @@ export function flows(w: World, i: number): { sells: { i: number; v: number }[];
 
 function people(w: World) {
   const raw = new Float64Array(N)
-  let into = 0, out = 0, world = 0, heads = 0
+  let left = 0, world = 0, heads = 0
   for (const c of w.c) { world += gdp(c); heads += pop(c) }
   const mean = world / heads * 1000 / BASE_HEAD
   for (let i = 0; i < N; i++) {
     const c = w.c[i]!, b = BASE[i]!, gain = Math.log(perHead(c) / b.perHead / mean)
-    raw[i] = (b.migration * (0.15 + 0.85 * Math.exp(-w.m / 48)) + 0.4 * gain + 0.25 * lv(c, 'doors') - (atWar(w, i) ? 1.2 : 0) - 0.03 * Math.max(0, c.hunger - b.hunger)) / 100 * pop(c)
-    if (raw[i]! > 0) into += raw[i]!; else out -= raw[i]!
+    raw[i] = clamp(b.migration * (0.15 + 0.85 * Math.exp(-w.m / 48)) + 0.4 * gain + 0.25 * lv(c, 'doors') - (atWar(w, i) ? 1.2 : 0) - 0.03 * Math.max(0, c.hunger - b.hunger), -2.5, 2.5) / 100 * pop(c)
+    left += raw[i]!
   }
-  const mid = (into + out) / 2 // people who leave and people who arrive must be the same number
+  const even = left / heads // people who leave and people who arrive must be the same number
   for (let i = 0; i < N; i++) {
     const c = w.c[i]!, b = BASE[i]!, heads = pop(c)
     const births = b.births * heads * Math.exp(-0.008 * w.m * DT * clamp(b.births * 60, 0.3, 1.6)) * (1 + 0.07 * lv(c, 'childcare')) * (c.work / heads) / (WORK0[i]!)
@@ -224,7 +224,7 @@ function people(w: World) {
     const bad = (1 + 0.006 * Math.max(0, c.hunger - b.hunger)) * (atWar(w, i) ? 1.12 : 1)
     const dy = c.young * b.deathsYoung * care * bad, dw = c.work * b.deathsWork * care * bad, dold = c.old * b.deathsOld * care * bad
     const up = c.young * b.toWork, blend = Math.exp(-w.m / 200), age = c.work * (b.toOld * blend + 0.021 * (1 - blend))
-    const move = raw[i]! * (raw[i]! > 0 ? (into ? mid / into : 0) : (out ? mid / out : 0))
+    const move = raw[i]! - even * heads
     c.young = Math.max(1e-4, c.young + (births - dy - up + move * 0.2) * DT)
     c.work = Math.max(1e-4, c.work + (up - dw - age + move * 0.75) * DT)
     c.old = Math.max(1e-4, c.old + (age - dold + move * 0.05) * DT)
