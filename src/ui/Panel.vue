@@ -46,7 +46,7 @@ const phase = computed(() => w().enso > 0.7 ? 'nino' : w().enso < -0.7 ? 'nina' 
 
   <div v-else-if="i >= 0 && ui.tab === 'budget'" class="page">
     <Causes k="balance" :list="causes(i, 'balance')" open />
-    <dl class="tiles"><div><dt>{{ t('v.debt') }}</dt><dd>{{ pct(c.debt / g * 100, 0) }}</dd><small>{{ money(c.debt) }}</small></div><div><dt>{{ t('v.interest') }}</dt><dd>{{ pct(interestRate(c, i)) }}</dd></div><div><dt>{{ t('v.unemployment') }}</dt><dd>{{ pct(c.unemployment) }}</dd></div><div><dt>{{ t('v.gdp') }}</dt><dd>{{ money(g) }}</dd></div></dl>
+    <dl class="tiles"><div><dt>{{ t('v.debt') }}</dt><dd>{{ pct(c.debt / g * 100, 0) }}</dd><small>{{ money(c.debt) }}</small></div><div><dt>{{ t('v.interest') }}</dt><dd>{{ pct(interestRate(c, i)) }}</dd></div><div><dt>{{ t('v.unemployment') }}</dt><dd>{{ pct(c.unemployment) }}</dd></div><div><dt>{{ t('v.gdp') }}</dt><dd>{{ money(g) }}</dd><small>{{ t('v.gap') }}: {{ signed(c.gap * 100) }}%</small></div></dl>
     <section class="sliders"><p class="note">{{ t('budgetHint') }}</p>
       <div v-for="l in lines" :key="l" class="slide"><label :for="'s-' + l">{{ t('l.' + l) }}</label><b>{{ pct(goal(l)) }}</b>
         <button type="button" :aria-label="t('less', { x: t('l.' + l) })" @click="change(l, goal(l) - 0.5)">−</button>

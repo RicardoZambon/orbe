@@ -69,7 +69,8 @@ export const FORMAT: Record<string, { f: (v: number) => string; good: 1 | -1 | 0
 }
 export const show = (k: string, v: number) => FORMAT[k]?.f(v) ?? num(v)
 export const value = (i: number, m: Metric) => valueOf(w(), i, m)
-export const causes = (i: number, m: Metric): Cause[] => w().why[i]?.[m] ?? []
+/** The monthly swing of the economy is shown apart, so that growth reads as a yearly pace. */
+export const causes = (i: number, m: Metric): Cause[] => { const l = w().why[i]?.[m] ?? []; return m === 'growth' ? l.filter(c => c[0] !== 'cycle') : l }
 
 /** Value of a map layer for one country. */
 export function layerValue(l: Layer, i: number): number {

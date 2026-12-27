@@ -1,4 +1,4 @@
-import { show, type Layer } from './store.ts'
+import { show, t, type Layer } from './store.ts'
 /** Land tints of a relief map: one hue from pale to deep. */
 export const RAMP = ['#FBF3DA', '#F0D898', '#DDB357', '#B98425', '#86560F', '#4E2F08']
 /** Two hues that stay apart for colour-blind readers. Brown is bad, blue-green is good. */
@@ -13,5 +13,5 @@ export const scaleOf = (l: Layer) => SCALES[l]
 export function color(s: Scale, v: number): string { if (!Number.isFinite(v)) return ''; let n = 0; while (n < s.stops.length && v >= s.stops[n]!) n++; return s.colors[n]! }
 export function legend(l: Layer) {
   const s = SCALES[l]
-  return s.colors.map((color, n) => ({ color, text: n === 0 ? '< ' + show(l, s.stops[0]!).replace('< ', '') : n === s.stops.length ? '≥ ' + show(l, s.stops[n - 1]!) : show(l, s.stops[n - 1]!).replace('< ', '') }))
+  return s.colors.map((color, n) => ({ color, text: n === 0 ? '< ' + show(l, s.stops[0]!).replace('< ', '') : n === s.stops.length ? '≥ ' + show(l, s.stops[n - 1]!) : show(l, s.stops[n - 1]!).replace('< ', '').replace('%', '') + ' ' + t('to') + ' ' + show(l, s.stops[n]!).replace('US$ ', '') }))
 }

@@ -34,7 +34,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', keys); document.removeEve
 function fresh() { setSpeed(0); ui.menu = false; ui.screen = 'start'; ui.pick = -1; ui.guide = -1 }
 const cost = (n: number) => { const o = EVENTS[ask.value!.id]!.options[n]!, v = o.cost / 100 * gdp(c.value!); return [v > 0 ? money(v) : v < 0 ? t('gain', { v: money(-v) }) : '', o.capital ? o.capital + ' ' + t('capital').toLowerCase() : ''].filter(Boolean).join(' + ') || t('free') }
 const effect = (o: string) => t(o === 'wait' ? 'od.wait.' + ask.value!.id : 'od.' + o)
-const bar = computed(() => [['support', c.value!.support], ['growth', sumOf(causes(me.value, 'growth').filter(x => x[0] !== 'cycle'))], ['balance', sumOf(causes(me.value, 'balance'))], ['food', sumOf(causes(me.value, 'food'))]] as [string, number][])
+const bar = computed(() => [['support', c.value!.support], ['growth', sumOf(causes(me.value, 'growth'))], ['balance', sumOf(causes(me.value, 'balance'))], ['food', sumOf(causes(me.value, 'food'))]] as [string, number][])
 const TO: Record<string, typeof TABS[number]> = { support: 'home', growth: 'home', balance: 'budget', food: 'food' }
 const ICON: Record<string, string> = { home: 'M4 11 12 4l8 7M6 10v9h12v-9', budget: 'M5 19V9M10 19V5M15 19v-7M20 19V8', energy: 'M13 3 6 13h5l-1 8 7-11h-5z', food: 'M12 21V9M12 13c-4 0-6-2-6-6 4 0 6 2 6 6ZM12 11c0-4 2-6 6-6 0 4-2 6-6 6Z', people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-4 2.500-6 6-6s6 2 6 6M16 11a2.500 2.500 0 1 0 0-5M17 14c2.500.500 4 2.500 4 6', trade: 'M4 8h13l-3-3M20 16H7l3 3', world: 'M4 6h10v7H8l-4 3zM17 10h3v9l-3-2h-6v-2', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18' }
 </script>

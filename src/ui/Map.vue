@@ -30,7 +30,7 @@ const at = new Map(shapes.map(s => [s.i, s]))
 const box = ref<HTMLElement>(), size = reactive({ w: 800, h: 500 }), v = reactive({ k: 1, x: 0, y: 0 })
 const fit = computed(() => Math.min(size.w / W, size.h / H))
 /** On tall screens the map starts closer, so countries stay large enough to tap. */
-const least = computed(() => Math.max(1, Math.min(1.7, size.h / H / fit.value * 0.86)))
+const least = computed(() => size.w < 700 ? Math.min(1.7, Math.max(1, size.h / H / fit.value * 0.86)) : 1)
 function settle() {
   v.k = Math.min(14, Math.max(1, v.k))
   const s = fit.value * v.k, mw = W * s, mh = H * s
@@ -95,9 +95,9 @@ defineExpose({ center })
         <path :d="sphere" class="sea" /><path :d="lines" class="grid" />
         <text v-for="s in seas" :key="s.n[1]" :x="s.p[0]" :y="s.p[1]" class="ocean">{{ s.n[ui.lang === 'pt' ? 0 : 1] }}</text>
         <path v-for="b in blank" :key="b.name" :d="b.d" class="blank" :data-n="b.name" />
-        <path v-for="s in shapes" :key="s.i" v-show="s.d" :d="s.d" :data-i="s.i" class="land" :class="{ mine: s.i === me }" :fill="fills.get(s.i) || undefined" @click="choose(s.i)" />
+        <path v-for="s in shapes" :key="s.i" v-show="s.d" :d="s.d" :data-i="s.i" class="land" :class="{ mine: s.i === me }" :style="{ fill: fills.get(s.i) || undefined }" @click="choose(s.i)" />
         <path :d="borders" class="border" />
-        <template v-for="s in shapes" :key="'c' + s.i"><circle v-if="s.small" :cx="s.x" :cy="s.y" :r="4.2 / (fit * v.k)" :data-i="s.i" class="land dot" :class="{ mine: s.i === me }" :fill="fills.get(s.i) || undefined" @click="choose(s.i)" /></template>
+        <template v-for="s in shapes" :key="'c' + s.i"><circle v-if="s.small" :cx="s.x" :cy="s.y" :r="4.2 / (fit * v.k)" :data-i="s.i" class="land dot" :class="{ mine: s.i === me }" :style="{ fill: fills.get(s.i) || undefined }" @click="choose(s.i)" /></template>
         <path v-if="focus >= 0 && at.get(focus)?.d" :d="at.get(focus)!.d" class="ring me" />
         <path v-if="ui.pick >= 0 && ui.pick !== focus && at.get(ui.pick)?.d" :d="at.get(ui.pick)!.d" class="ring" />
         <g v-for="([a, b], n) in wars" :key="n"><line :x1="a.x" :y1="a.y" :x2="b.x" :y2="b.y" class="war" /></g>
@@ -106,7 +106,7 @@ defineExpose({ center })
       <g class="frame">
         <rect :x="M / 2" :y="M / 2" :width="frame.a" :height="frame.b" class="f0" /><rect :x="M / 2" :y="M / 2" :width="frame.a" :height="frame.b" class="f1" :stroke-dasharray="`${frame.year} ${frame.year}`" />
         <rect :x="M / 2" :y="M / 2" :width="frame.a" :height="frame.b" class="f2" :stroke-dasharray="`${frame.done} ${frame.round}`" />
-        <circle :cx="frame.now[0]" :cy="frame.now[1]" r="6.5" class="f3" />
+        <circle :cx="Math.max(8, Math.min(size.w - 8, frame.now[0]))" :cy="Math.max(8, Math.min(size.h - 8, frame.now[1]))" r="6.5" class="f3" />
       </g>
     </svg>
     <span v-for="m in frame.marks" :key="m.n" class="mark" :style="{ left: Math.min(size.w - 48, Math.max(14, m.p[0] - 15)) + 'px', top: Math.min(size.h - 32, Math.max(14, m.p[1] - 8)) + 'px' }">{{ m.n }}</span>

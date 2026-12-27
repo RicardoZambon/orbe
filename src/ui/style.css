@@ -52,11 +52,11 @@ button:disabled { cursor: default; }
 .frame { pointer-events: none; } .frame rect { fill: none; }
 .f0 { stroke: var(--ink); stroke-width: 11; } .f1 { stroke: #fff; stroke-width: 8; } .f2 { stroke: var(--mark); stroke-width: 5; } .f3 { fill: var(--mark); stroke: #fff; stroke-width: 2; }
 .mark { position: absolute; font-size: 12px; font-weight: 600; background: #ffffffd9; padding: 0 4px; border-radius: 2px; pointer-events: none; }
-.legend { position: absolute; left: 22px; bottom: 22px; background: #F6FAFBF0; border: 1px solid var(--ink); padding: 8px 10px; border-radius: 3px; font-size: 12.5px; max-width: 200px; }
+.legend { position: absolute; left: 22px; bottom: 36px; background: #F6FAFBF0; border: 1px solid var(--ink); padding: 8px 10px; border-radius: 3px; font-size: 12.5px; max-width: 220px; }
 .legend li { display: flex; align-items: center; gap: 7px; line-height: 1.5; } .legend i { width: 18px; height: 11px; border: 1px solid #14323f66; }
 .hatch { background: repeating-linear-gradient(45deg, #E4ECEE 0 3px, #9FB3BA 3px 4px); }
 .pick select { width: 100%; padding: 5px 4px; border: 1px solid var(--line); border-radius: 3px; background: #fff; margin-bottom: 6px; font-weight: 600; }
-.zoom { position: absolute; right: 22px; bottom: 22px; display: grid; border: 1px solid var(--ink); border-radius: 3px; background: var(--paper); }
+.zoom { position: absolute; right: 22px; bottom: 36px; display: grid; border: 1px solid var(--ink); border-radius: 3px; background: var(--paper); }
 .zoom button { width: 38px; height: 38px; text-align: center; font-size: 20px; } .zoom button + button { border-top: 1px solid var(--line); }
 .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; padding: 6px 10px; border-radius: 3px; font-size: 13px; max-width: 220px; z-index: 3; } .tip b, .tip span { display: block; }
 .ticker { position: absolute; left: 22px; top: 22px; max-width: min(420px, 60%); display: grid; gap: 4px; pointer-events: none; }

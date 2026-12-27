@@ -26,7 +26,7 @@ const good = computed(() => FORMAT[p.k]?.good ?? 1)
     <div v-if="shown" class="bars">
       <p v-if="note" class="note">{{ note }}</p>
       <div v-for="r in rows" :key="r.name" class="bar"><span>{{ r.name }}</span><em><u :class="r.v * (good || 1) >= 0 ? 'good' : 'bad'" :style="{ width: wide(r.v) + '%', left: (r.v >= 0 ? left : left - wide(r.v)) + '%' }" /><s :style="{ left: left + '%' }" /></em><b>{{ signed(r.v, digits) }}</b></div>
-      <div class="bar sum"><span>{{ k === 'support' ? t('sum') + ' →' : t('sum') }}</span><em /><b>{{ num(total, digits) }}</b></div>
+      <div class="bar sum"><span>{{ t(value !== undefined && Math.abs(value - total) > 0.4 ? 'heading' : 'sum') }}</span><em /><b>{{ num(total, digits) }}</b></div>
     </div>
   </div>
 </template>

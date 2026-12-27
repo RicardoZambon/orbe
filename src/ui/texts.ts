@@ -15,6 +15,7 @@ export const T: Record<string, [string, string]> = {
   language: ['English', 'Português'], guideAgain: ['Ver o guia de novo', 'Show the guide again'], about: ['Sobre os dados', 'About the data'],
   capital: ['Capital político', 'Political capital'], perMonth: ['por mês', 'a month'], today: ['Hoje', 'Now'], why: ['Por quê?', 'Why?'], start: ['Início', 'Start'], target: ['Meta', 'Target'],
   review: ['Voto de confiança em {n} meses. É preciso ter 35% de apoio.', 'Confidence review in {n} months. You need 35% support.'],
+  heading: ['Caminha para', 'Moving to'], to: ['a', 'to'],
   others: ['outros', 'others'], sum: ['Total', 'Total'], zoomIn: ['Aproximar', 'Zoom in'], zoomOut: ['Afastar', 'Zoom out'], layer: ['Camada do mapa', 'Map layer'], noData: ['fora do modelo', 'not in the model'], youAre: ['Seu país', 'Your country'],
   table: ['Ver tabela', 'Show table'], chart: ['Ver gráfico', 'Show chart'], year: ['Ano', 'Year'],
   // tabs
@@ -28,7 +29,7 @@ export const T: Record<string, [string, string]> = {
   // values
   'v.perHead': ['Renda por pessoa', 'Income per person'], 'v.gdp': ['Produção (PIB)', 'Output (GDP)'], 'v.unemployment': ['Desemprego', 'Unemployment'], 'v.cleanShare': ['Energia limpa', 'Clean energy'], 'v.co2': ['Emissões de CO2', 'CO2 emissions'],
   'v.influence': ['Influência', 'Influence'], 'v.support': ['Apoio público', 'Public support'], 'v.hunger': ['Fome', 'Hunger'], 'v.worldHunger': ['Fome no mundo', 'World hunger'], 'v.aid': ['Ajuda dada (% do PIB, somada)', 'Aid given (% of GDP, added up)'],
-  'v.growth': ['Crescimento por ano', 'Growth a year'], 'v.inflation': ['Inflação', 'Inflation'], 'v.balance': ['Saldo do orçamento', 'Budget balance'], 'v.debt': ['Dívida pública', 'Public debt'], 'v.food': ['Preço da comida', 'Food price'], 'v.fuel': ['Preço do combustível', 'Fuel price'],
+  'v.growth': ['Crescimento por ano', 'Growth a year'], 'v.gap': ['Economia frente ao normal', 'Economy against normal'], 'v.inflation': ['Inflação', 'Inflation'], 'v.balance': ['Saldo do orçamento', 'Budget balance'], 'v.debt': ['Dívida pública', 'Public debt'], 'v.food': ['Preço da comida', 'Food price'], 'v.fuel': ['Preço do combustível', 'Fuel price'],
   'v.pop': ['População', 'Population'], 'v.stability': ['Estabilidade', 'Stability'], 'v.exports': ['Vendas ao exterior', 'Exports'], 'v.imports': ['Compras do exterior', 'Imports'], 'v.temp': ['Aquecimento global', 'Global warming'], 'v.relation': ['Relação com você', 'Relation with you'], 'v.tension': ['Tensão máxima', 'Highest tension'], 'v.partner': ['Comércio com você', 'Trade with you'], 'v.co2Head': ['CO2 por pessoa', 'CO2 per person'], 'v.cleanCost': ['Custo da energia limpa', 'Cost of clean power'], 'v.harvest': ['Colheita', 'Harvest'],
   'v.interest': ['Juros', 'Interest rate'], 'v.clean': ['Energia limpa produzida', 'Clean power made'], 'v.fossil': ['Combustível fóssil usado', 'Fossil fuel used'], 'v.fuelNet': ['Saldo de combustível', 'Fuel trade balance'], 'v.foodNet': ['Saldo de comida', 'Food trade balance'], 'v.old': ['65 anos ou mais', '65 and over'], 'v.young': ['Menos de 15 anos', 'Under 15'], 'v.work': ['De 15 a 64 anos', '15 to 64'],
   // budget lines
