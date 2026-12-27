@@ -1,0 +1,278 @@
+import { reactive } from 'vue'
+import { blockTextures } from '../render/textures.ts'
+import { Stream } from '../render/stream.ts'
+import { QUALITY, View } from '../render/view.ts'
+import { Building, type Site } from '../game/building.ts'
+import { emptied } from '../game/flood.ts'
+import { History, type Cell } from '../game/history.ts'
+import { KITS } from '../game/kits.ts'
+import { allCells, copyOf, kitOf, mirrorModel, moved, readKit, turnModel, writeKit, type Kit, type Model } from '../game/model.ts'
+import { Places } from '../game/places.ts'
+import { Player } from '../game/player.ts'
+import { pack, readWorld, Store, unpack, writeWorld, type Saved } from '../game/save.ts'
+import { cellsOf, facing, placeAt, TOOLS, type P3, type Tool } from '../game/shapes.ts'
+import { weatherAt } from '../game/weather.ts'
+import { isPlant, isWater, M, material, matOf, Shape, shapeOf, type Material } from '../world/blocks.ts'
+import { newColumn, type Earth } from '../world/earth.ts'
+import { latOf, lonOf, wrapX, xOf, zOf } from '../world/geo.ts'
+import { World, type Hit } from '../world/store.ts'
+import { hourFor, localHour, sunAt } from '../world/sun.ts'
+import { say, type Lang } from './text.ts'
+import { Sound } from './sound.ts'
+
+export type Panel = '' | 'map' | 'materials' | 'kits' | 'menu' | 'help'
+export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: number; labels: boolean; sound: boolean; weather: boolean; timeRuns: boolean; measure: boolean }
+const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
+export const ui = reactive({
+  panel: 'map' as Panel, playing: false, ready: 0, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, asking: '' as '' | 'kitName', kitName: '',
+  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 80, storeOk: true, started: false,
+  set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, measure: false } as Settings,
+  info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
+})
+export const t = (k: string, p?: Record<string, string | number>) => say(ui.set.lang, k, p)
+const avg = (l: number[]) => l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0
+
+export class Session {
+  readonly world = new World(); readonly player = new Player(); readonly history = new History(this.world); readonly stream: Stream; readonly view: View; readonly sound = new Sound()
+  private readonly keys = new Set<string>(); private readonly unsaved = new Set<number>(); private store: Store | null = null; private hours = 12; private last = performance.now(); private frames: number[] = []; private readonly col = newColumn()
+  private anchor: P3 | null = null; private anchorKind: 'place' | 'remove' = 'place'; private extra = 0; private lift = 0; private clip: Model | null = null; private placing: Kit | null = null; private pasteTurn = 0; private pasteFlip = false; private building: Building | null = null
+  private ghostKey = ''; private cursor: [number, number] | null = null; private button = 0; private buttonAt = 0; private wait = 0; private looked = 0; private walked = 0; private saveAt = 0; private slowAt = 0; private sky = { cover: 0.25, rain: 0, snow: 0, dust: 0 }; private busy = false
+  /** Stick of the touch screen. */
+  readonly stick = { x: 0, y: 0, up: 0 }; own: Kit[] = []; labels: { el: HTMLElement; x: number; y: number; z: number }[] = []; labelRoot: HTMLElement | null = null
+  constructor(readonly canvas: HTMLCanvasElement, readonly earth: Earth, raw: Uint8Array, rivers: [number, number[]][], readonly places: Places) {
+    const cores = navigator.hardwareConcurrency || 4; this.stream = new Stream(this.world, touch ? 2 : Math.max(1, Math.min(5, cores - 2)), raw, rivers)
+    this.view = new View(canvas, this.world, this.stream, blockTextures(touch ? 2 : 8)); this.world.onEdit = k => this.unsaved.add(k)
+    const d = new Date(); ui.day = Math.floor((d.getTime() - new Date(d.getFullYear(), 0, 0).getTime()) / 864e5)
+  }
+  async open() {
+    try { this.store = await Store.open(); this.take(await this.store.load()) } catch { ui.storeOk = false }
+    this.view.setQuality(QUALITY[ui.set.quality]); this.listen(); requestAnimationFrame(this.loop)
+  }
+  // --- Saving ---
+  private take(s: Saved) {
+    for (const [k, v] of s.chunks) this.world.restore(k, unpack(v))
+    const m = s.meta as { settings?: Partial<Settings>; player?: { x: number; y: number; z: number; yaw: number; pitch: number; flying: boolean }; kits?: string[]; site?: Site | null; slots?: number[]; hours?: number; lesson?: boolean }
+    if (m.settings) for (const k of Object.keys(ui.set) as (keyof Settings)[]) if (typeof m.settings[k] === typeof ui.set[k]) (ui.set as Record<string, unknown>)[k] = m.settings[k]
+    if (!(ui.set.quality in QUALITY)) ui.set.quality = 'medium'
+    if (Array.isArray(m.kits)) this.own = m.kits.map((k, i) => readKit(String(k), `own${i}`)).filter(k => k !== null)
+    if (Array.isArray(m.slots)) m.slots.slice(0, 9).forEach((v, i) => { if (material(v)) ui.slots[i] = v })
+    if (typeof m.hours === 'number' && isFinite(m.hours)) this.hours = m.hours
+    const p = m.player; if (p && [p.x, p.y, p.z, p.yaw, p.pitch].every(v => typeof v === 'number' && isFinite(v))) { Object.assign(this.player, { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: !!p.flying }); ui.started = true }
+    if (m.site) { const k = this.kit(m.site.kit); if (k) this.begin(new Building(k, m.site)) }
+    this.listKits()
+  }
+  private meta(): Record<string, unknown> { const p = this.player; return { settings: { ...ui.set }, player: ui.started ? { x: wrapX(p.x), y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, flying: p.flying } : undefined, kits: this.own.map(writeKit), site: this.building && !this.building.done ? { ...this.building.site } : null, slots: [...ui.slots], hours: this.hours } }
+  async save() {
+    if (!this.store || this.busy) return
+    this.busy = true; const keys = [...this.unsaved]; this.unsaved.clear()
+    try { await this.store.write(keys.map(k => [k, pack(this.world.edits.get(k)!)]), this.meta()); ui.storeOk = true } catch { keys.forEach(k => this.unsaved.add(k)); if (ui.storeOk) this.note('saveFail'); ui.storeOk = false }
+    this.busy = false
+  }
+  exportWorld() { this.download(writeWorld({ chunks: new Map([...this.world.edits].map(([k, e]) => [k, pack(e)])), meta: this.meta() }), 'orbe-world.json') }
+  async importWorld(text: string) {
+    const s = readWorld(text); if (!s) { this.note('worldBad'); return }
+    this.history.clear(); this.dropBuilding(); this.world.edits.clear(); this.world.lamps.clear(); this.unsaved.clear(); this.stream.clear(); this.take(s); this.view.setQuality(QUALITY[ui.set.quality]); this.note('worldIn')
+    if (this.store) try { await this.store.replace({ chunks: s.chunks, meta: JSON.parse(JSON.stringify(this.meta())) }) } catch { ui.storeOk = false }
+  }
+  private download(text: string, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+  note(k: string, p?: Record<string, string | number>) { ui.note = t(k, p); ui.noteAt = performance.now() }
+
+  // --- Places ---
+  ground(x: number, z: number) { this.earth.column(Math.floor(x), Math.floor(z), this.col); return Math.max(this.col.y, this.col.w) + 1 }
+  /** Lands at a place. The local time becomes a good morning, unless `hour` says something else. */
+  land(lat: number, lon: number, o: { up?: number; yaw?: number; pitch?: number; hour?: number } = {}) {
+    this.stream.clear(); const p = this.player; p.x = xOf(lon); p.z = zOf(lat); p.y = this.ground(p.x, p.z) + (o.up ?? 26); p.yaw = o.yaw ?? 0; p.pitch = o.pitch ?? -0.3; p.vx = p.vy = p.vz = 0; p.flying = true
+    this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; this.cancel(); this.play()
+  }
+  /** The flattest dry place near a point. */
+  flat(lat: number, lon: number, r = 90, size = 9): [number, number] {
+    const X = xOf(lon), Z = zOf(lat); let best = 1e9, out: [number, number] = [lat, lon]
+    for (let j = -r; j <= r; j += 6) for (let i = -r; i <= r; i += 6) { let lo = 999, hi = 0, bad = 0; for (let b = -size; b <= size; b += 3) for (let a = -size; a <= size; a += 3) { this.earth.column(Math.floor(X + i + a), Math.floor(Z + j + b), this.col); lo = Math.min(lo, this.col.y); hi = Math.max(hi, this.col.y); if (this.col.w) bad += 3; bad += this.col.tree } const v = (hi - lo) * 6 + bad + Math.hypot(i, j) * 0.02; if (v < best) { best = v; out = [latOf(Z + j), lonOf(X + i)] } }
+    return out
+  }
+  play() { ui.panel = ''; ui.playing = true; this.sound.wake(); if (!touch) this.lock() }
+  lock() { if (touch || ui.noLock) return; try { const r = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; r?.catch(() => this.noLock()) } catch { this.noLock() } }
+  private noLock() { if (!ui.noLock) { ui.noLock = true; this.note('dragHint') } }
+  show(p: Panel) { ui.panel = ui.panel === p ? '' : p; if (ui.panel) { this.keys.clear(); this.button = 0; document.exitPointerLock?.() } else this.lock() }
+  startLesson() { const [a, b] = this.flat(-34.35, -54.2); this.land(a, b, { up: 14, pitch: -0.35, hour: 9.5 }); ui.lesson = 0; this.looked = this.walked = 0 }
+
+  // --- Kits ---
+  kit(id: string): Kit | undefined { return KITS.find(k => k.id === id) ?? this.own.find(k => k.id === id) }
+  private listKits() { ui.kits = this.own.map(k => ({ id: k.id, name: { ...k.name }, n: allCells(k).length, s: k.steps.length })) }
+  chooseKit(id: string) { const k = this.kit(id); if (!k) return; this.dropBuilding(); this.cancel(); this.placing = k; ui.kitting = true; this.play() }
+  visit(id: string) { const k = this.kit(id); if (!k || k.lat === undefined) return; const [a, b] = id === 'stilts' || id === 'bridge' || id === 'torii' ? [k.lat, k.lon!] : this.flat(k.lat, k.lon!, 60); this.land(a, b, { up: 16 }); this.dropBuilding(); this.placing = k; ui.kitting = true }
+  saveKit(name: string) { if (!this.clip) return; const k = kitOf(this.clip, `own${Date.now()}`, name.trim().slice(0, 60) || t('myKit')); this.own.push(k); this.listKits(); this.note('kitSaved'); ui.asking = ''; void this.save(); if (ui.panel === '') this.lock() }
+  exportKit(id: string) { const k = this.kit(id); if (k) this.download(writeKit(k), `${k.name[ui.set.lang].normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase() || 'kit'}.orbe.json`) }
+  importKit(text: string) { const k = readKit(text, `own${Date.now()}`); if (!k) { this.note('kitBad'); return } this.own.push(k); this.listKits(); this.note('kitSaved'); void this.save() }
+  removeKit(id: string) { this.own = this.own.filter(k => k.id !== id); if (this.building?.kit.id === id) this.dropBuilding(); this.listKits(); void this.save() }
+  private begin(b: Building) { this.building = b; b.check(this.world); this.stepInfo() }
+  dropBuilding() { this.building = null; ui.step = null; this.ghostKey = '' }
+  private stepInfo() { const b = this.building; ui.step = b && !b.done ? { a: b.step + 1, b: b.steps.length, name: b.steps[b.step]!.name, left: b.left.length, total: b.total } : null; this.ghostKey = '' }
+  private watchBuilding() {
+    const b = this.building; if (!b) return
+    // Land that is not loaded says nothing about the building.
+    if (!b.steps[Math.min(b.step, b.steps.length - 1)]!.cells.every(([x, , z]) => this.world.loaded(x, z)) || !this.world.loaded(b.site.x, b.site.z)) return
+    if (b.check(this.world)) { this.stepInfo(); if (b.done) { this.note('kitDone', { name: b.kit.name[ui.set.lang] }); this.sound.done(); if (ui.lesson === 3) ui.lesson = 4; this.dropBuilding(); void this.save() } }
+  }
+  fillStep() { const b = this.building; if (!b || b.done) return; const n = this.history.apply(b.left); if (n) this.sound.place(); this.watchBuilding() }
+
+  // --- Tools ---
+  tool(k: Tool) { this.cancel(); if (k === 'paste' && !this.clip) { this.note('hEmpty'); k = 'copy' } ui.tool = k }
+  /** Stops what is half done. Returns true when there was something. */
+  cancel(): boolean { const was = !!this.anchor || !!this.placing; this.anchor = null; ui.anchor = false; this.lift = ui.height = 0; this.placing = null; ui.kitting = false; this.extra = 0; this.pasteTurn = 0; this.pasteFlip = false; this.ghostKey = ''; return was }
+  turn() { if (this.placing || ui.tool === 'paste') this.pasteTurn = this.pasteTurn + 1 & 3; else this.extra = this.extra + 1 & 3; this.ghostKey = '' }
+  mirror() { this.pasteFlip = !this.pasteFlip; this.ghostKey = '' }
+  shape(d: number) { ui.shape = (ui.shape + d + 7) % 7; this.extra = 0; this.ghostKey = '' }
+  fly() { this.player.flying = !this.player.flying; this.player.vy = 0; this.note(this.player.flying ? 'flyOn' : 'flyOff') }
+  wheel(d: number) { if (this.anchor || this.placing || ui.tool === 'paste') { this.lift += d; ui.height = this.lift; this.ghostKey = '' } else { ui.slot = (ui.slot - d + 9) % 9 } }
+  setMaterial(m: Material) { ui.slots[ui.slot] = m.id; if (ui.tool === 'copy' || ui.tool === 'paste') this.tool('block') }
+  pick() { const h = this.hit(); if (!h) return; const m = matOf(h.b), i = ui.slots.indexOf(m); if (i >= 0) ui.slot = i; else ui.slots[ui.slot] = m; ui.shape = shapeOf(h.b) < 7 ? shapeOf(h.b) : 0; this.sound.tick() }
+  undo() { const g = this.history.undo(); if (g) { this.note('undone', { n: g.length }); this.sound.tick() } }
+  redo() { const g = this.history.redo(); if (g) { this.note('redone', { n: g.length }); this.sound.tick() } }
+
+  private dir(): [number, number, number] {
+    const p = this.player, c = Math.cos(p.pitch); if (!this.cursor) return [-Math.sin(p.yaw) * c, Math.sin(p.pitch), -Math.cos(p.yaw) * c]
+    const tan = Math.tan(this.view.camera.fov * Math.PI / 360), x = (this.cursor[0] / innerWidth * 2 - 1) * tan * this.view.camera.aspect, y = (1 - this.cursor[1] / innerHeight * 2) * tan, l = Math.hypot(x, y, 1), sp = Math.sin(p.pitch), cp = c, dy = (y * cp + sp) / l, dz = (y * sp - cp) / l, dx = x / l, s = Math.sin(p.yaw), k = Math.cos(p.yaw)
+    return [dx * k + dz * s, dy, -dx * s + dz * k]
+  }
+  private hit(): Hit | null { const p = this.player, [a, b, c] = this.dir(); return this.world.ray(p.x, p.eyeY, p.z, a, b, c, REACH) }
+  /** First missing piece of the kit on the view line, if nothing solid is before it. */
+  private piece(): Cell | null {
+    const b = this.building; if (!b || b.done) return null
+    const p = this.player, [dx, dy, dz] = this.dir(), h = this.hit(), far = Math.min(REACH, h ? h.t + 0.6 : REACH), map = new Map(b.left.map(c => [`${c[0]},${c[1]},${c[2]}`, c])); if (b.left.length === 0) return null
+    for (let d = 0; d <= far; d += 0.05) { const c = map.get(`${Math.floor(p.x + dx * d)},${Math.floor(p.eyeY + dy * d)},${Math.floor(p.z + dz * d)}`); if (c) return c } return null
+  }
+  private mat() { return ui.slots[ui.slot]! }
+  private newBlock(h: Hit) { const plant = material(this.mat())?.group === 'plant'; return plant ? placeAt(h, this.mat(), Shape.plant, 0, 0) : placeAt(h, this.mat(), ui.shape, this.player.yaw, this.extra) }
+  /** End point of a two-click tool: on the level of the first point. */
+  private end(): P3 | null {
+    const a = this.anchor!, p = this.player, [dx, dy, dz] = this.dir(), t = (a[1] + 0.5 - p.eyeY) / dy; if (t > 0 && t < 90) return [Math.floor(p.x + dx * t), a[1], Math.floor(p.z + dz * t)]
+    const h = this.hit(); return h ? [h.x, a[1], h.z] : null
+  }
+  private spot(): { m: Model; x: number; y: number; z: number } | null {
+    const base = this.placing ?? this.clip, h = this.hit(); if (!base || !h) return null
+    let m: Model = base; const turns = this.placing ? facing(this.player.yaw) + this.pasteTurn : this.pasteTurn; if (this.pasteFlip) m = mirrorModel(m); for (let i = 0; i < (turns & 3); i++) m = turnModel(m)
+    const y = (h.ny > 0 && !isPlant(h.b) ? h.y + 1 : h.ny ? h.y : h.y) + this.lift; return { m, x: h.x - (m.size[0] >> 1), y: Math.max(1, y), z: h.z - (m.size[2] >> 1) }
+  }
+  /** Does the main or second action where the player looks. */
+  act(kind: 'place' | 'remove', repeat = false) {
+    if (this.placing) { if (repeat) return; if (kind === 'remove') { this.cancel(); return } this.startKit(); return }
+    if (kind === 'place') { const c = this.piece(); if (c) { if (this.history.apply([c], repeat)) this.sound.place(); this.watchBuilding(); return } if (repeat && this.building) return }
+    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const n = this.history.apply(moved(s.m, s.x, s.y, s.z)); this.note('placed', { n }); this.sound.place() } return }
+    const h = this.hit()
+    if (ui.tool === 'block') {
+      if (!h) return
+      if (kind === 'remove') { if (this.history.apply(emptied(this.world, [[h.x, h.y, h.z]]))) this.sound.remove(h.b); return }
+      const n = this.newBlock(h), solidShape = !isPlant(n.b); if (solidShape && this.player.touches(n.x, n.y, n.z) && !this.player.flying) return
+      if (this.history.apply([[n.x, n.y, n.z, n.b]])) this.sound.place(n.b); return
+    }
+    if (repeat) return
+    if (!this.anchor) { if (!h) return; const n = this.newBlock(h); this.anchor = kind === 'place' && ui.tool !== 'copy' ? [n.x, n.y, n.z] : [h.x, h.y, h.z]; this.anchorKind = kind; ui.anchor = true; this.lift = ui.height = ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'box' ? 3 : ui.tool === 'copy' ? 5 : 0; this.sound.tick(); return }
+    if (kind !== this.anchorKind && ui.tool !== 'copy') { this.cancel(); return }
+    const e = this.end(), a = this.anchor; if (!e) return
+    if (ui.tool === 'copy') { const m = copyOf(this.world, a, [e[0], Math.max(1, a[1] + this.lift), e[2]]), n = allCells(m).length; this.cancel(); if (!n) { this.note('nothing'); return } this.clip = m; ui.hasClip = true; this.note('copied', { n }); ui.tool = 'paste'; this.sound.tick(); return }
+    const cells = cellsOf(ui.tool, a, e, this.lift); if (!cells.length) { this.note('tooBig'); return } if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
+    const b = this.newBlock({ x: a[0], y: a[1], z: a[2], b: 1, t: 0, nx: 0, ny: 1, nz: 0, fy: 0 }).b, n = this.history.apply(kind === 'place' ? cells.map(c => [...c, b] as const) : emptied(this.world, cells)); this.cancel(); this.note('placed', { n }); if (kind === 'place') this.sound.place(b); else this.sound.remove(1)
+  }
+  private startKit() {
+    const s = this.spot(), k = this.placing!; if (!s) return
+    const b = new Building(k, { kit: k.id, x: s.x, y: s.y, z: s.z, turns: facing(this.player.yaw) + this.pasteTurn & 3, mirror: this.pasteFlip }); this.cancel(); ui.tool = 'block'; this.history.apply(b.clearing(this.world)); this.begin(b); this.sound.tick(); if (ui.lesson === 2) ui.lesson = 3; void this.save()
+  }
+  /** See-through blocks for the current tool. Drawn again only when something changed. */
+  private ghosts() {
+    const h = ui.playing && !ui.panel ? this.hit() : null, v = this.view; let key = '', list: (readonly [number, number, number, number, boolean?])[] = [], aim: { x: number; y: number; z: number } | null = null
+    if (this.placing || ui.tool === 'paste') { const s = this.spot(); key = s ? `m${s.x},${s.y},${s.z},${this.pasteTurn},${this.pasteFlip},${facing(this.player.yaw)}` : ''; if (s && key !== this.ghostKey) list = moved(s.m, s.x, s.y, s.z) }
+    else if (this.anchor) { const e = this.end(), b = this.anchorKind === 'remove' || ui.tool === 'copy' ? M.clothred! : this.mat(); key = e ? `t${e},${this.lift},${b}` : ''; if (e && key !== this.ghostKey) { let c = cellsOf(ui.tool === 'copy' || (ui.tool === 'box') ? 'room' : ui.tool, this.anchor, e, this.lift); if (c.length > 9000) c = c.filter(([x, y, z]) => (x + y + z) % 5 === 0); list = c.map(([x, y, z]) => [x, y, z, b, this.anchorKind === 'remove' || ui.tool === 'copy'] as const) } }
+    else if (this.building && !this.building.done) { const c = this.piece(); key = `b${this.building.step},${this.building.left.length},${c}`; if (key !== this.ghostKey) list = this.building.left.map(q => [q[0], q[1], q[2], q[3], q === c] as const); aim = c ? { x: c[0], y: c[1], z: c[2] } : h }
+    else { aim = h; key = 'n' }
+    if (key !== this.ghostKey) { this.ghostKey = key; v.showGhost(list) } v.aim(aim)
+  }
+
+  // --- Input ---
+  private listen() {
+    const c = this.canvas, k = this.keys
+    addEventListener('resize', () => this.view.resize()); addEventListener('blur', () => { k.clear(); this.button = 0 }); document.addEventListener('visibilitychange', () => { if (document.hidden) void this.save() }); addEventListener('pagehide', () => void this.save())
+    document.addEventListener('pointerlockchange', () => { ui.locked = document.pointerLockElement === c; this.button = 0; k.clear() }); document.addEventListener('pointerlockerror', () => this.noLock())
+    c.addEventListener('contextmenu', e => e.preventDefault())
+    addEventListener('wheel', e => { if (ui.panel || !ui.playing) return; this.wheel(e.deltaY < 0 ? 1 : -1) }, { passive: true })
+    let down: { x: number; y: number; moved: boolean; b: number } | null = null
+    if (!touch) {
+      c.addEventListener('mousedown', e => {
+        if (ui.panel || !ui.playing) return; e.preventDefault(); this.sound.wake()
+        if (ui.locked) { if (e.button === 1) { this.pick(); return } this.button = e.button === 2 ? 2 : 1; this.buttonAt = performance.now(); this.wait = 0.28; this.act(e.button === 2 ? 'place' : 'remove') }
+        else if (ui.noLock) down = { x: e.clientX, y: e.clientY, moved: false, b: e.button }; else this.lock()
+      })
+      addEventListener('mousemove', e => {
+        if (ui.locked) { this.look(e.movementX, e.movementY); return } if (!ui.noLock) return; this.cursor = [e.clientX, e.clientY]
+        if (down) { if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true; if (down.moved) this.look(-e.movementX * 1.6, -e.movementY * 1.6) }
+      })
+      addEventListener('mouseup', () => { this.button = 0; if (down && !down.moved) { if (down.b === 1) this.pick(); else this.act(down.b === 2 ? 'place' : 'remove') } down = null })
+    } else this.touches()
+    addEventListener('keydown', e => {
+      if ((e.target as HTMLElement).closest?.('input')) return
+      const code = e.code
+      if (e.ctrlKey || e.metaKey) { if (code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo() } if (code === 'KeyY') { e.preventDefault(); this.redo() } return }
+      if (!ui.playing) return
+      if (code === 'Escape') { if (ui.asking) ui.asking = ''; else if (ui.panel) this.show(ui.panel); else this.cancel(); return }
+      if (code === 'KeyM' || code === 'KeyT' || code === 'KeyU' || code === 'KeyH') { this.show(({ KeyM: 'map', KeyT: 'materials', KeyU: 'kits', KeyH: 'help' } as const)[code]); return }
+      if (ui.panel) return; k.add(code)
+      if (code === 'Space' || code.startsWith('Arrow') || code === 'Tab') e.preventDefault(); if (e.repeat) return
+      if (/^Digit[1-9]$/.test(code)) { ui.slot = Number(code[5]) - 1; this.ghostKey = '' }
+      const go: Record<string, () => void> = { KeyF: () => this.fly(), KeyR: () => this.turn(), KeyN: () => this.mirror(), KeyX: () => this.shape(e.shiftKey ? -1 : 1), KeyG: () => this.pick(), KeyZ: () => this.undo(), KeyY: () => this.redo(), KeyB: () => this.tool('block'), KeyL: () => this.tool('line'), KeyJ: () => this.tool('floor'), KeyK: () => this.tool('wall'), KeyO: () => this.tool('room'), KeyI: () => this.tool('box'), KeyC: () => this.tool('copy'), KeyV: () => this.tool('paste'), KeyP: () => { ui.set.measure = !ui.set.measure }, Enter: () => this.fillStep(), NumpadEnter: () => this.fillStep(), PageUp: () => this.wheel(1), PageDown: () => this.wheel(-1) }; go[code]?.()
+    })
+    addEventListener('keyup', e => k.delete(e.code))
+  }
+  look(dx: number, dy: number) { const p = this.player, s = 0.0023 * ui.set.mouse; p.yaw -= dx * s; p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - dy * s)); this.looked += Math.abs(dx) + Math.abs(dy) }
+  private touches() {
+    const c = this.canvas; let id = -1, x = 0, y = 0, sx = 0, sy = 0, moved = false, timer = 0
+    c.addEventListener('pointerdown', e => { if (ui.panel || !ui.playing) return; this.sound.wake(); if (id >= 0) return; id = e.pointerId; x = sx = e.clientX; y = sy = e.clientY; moved = false; clearTimeout(timer); timer = window.setTimeout(() => { if (id >= 0 && !moved) { this.cursor = [x, y]; this.act('remove'); moved = true; navigator.vibrate?.(15) } }, 420) })
+    addEventListener('pointermove', e => { if (e.pointerId !== id) return; if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) moved = true; if (moved) this.look((e.clientX - x) * -2.2, (e.clientY - y) * -2.2); this.cursor = [e.clientX, e.clientY]; x = e.clientX; y = e.clientY })
+    const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; clearTimeout(timer); if (!moved && e.type === 'pointerup') { this.cursor = [e.clientX, e.clientY]; this.act('place') } }; addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  }
+
+  // --- Every frame ---
+  private readonly loop = () => { requestAnimationFrame(this.loop); this.tick() }
+  tick(now = performance.now()) {
+    const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (!ui.playing || ui.panel === 'map') return
+    this.frames.push(dt * 1000); if (this.frames.length > 300) this.frames.shift()
+    const p = this.player, k = this.keys, on = (...c: string[]) => c.some(v => k.has(v)) ? 1 : 0, x0 = p.x, z0 = p.z, ready = this.stream.ready
+    if (ui.ready < 1) ui.ready = ready > 0.6 ? 1 : ready
+    if (!ui.panel) p.update(this.world, { ahead: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - this.stick.y, side: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, up: on('Space', 'KeyE') - on('KeyQ') + this.stick.up, run: on('ShiftLeft', 'ShiftRight') > 0 || Math.hypot(this.stick.x, this.stick.y) > 0.96 }, dt)
+    ui.flying = p.flying; this.walked += Math.hypot(p.x - x0, p.z - z0)
+    if (this.button && !ui.panel && (this.wait -= dt) < 0 && now - this.buttonAt > 260) { this.wait = 0.11; this.act(this.button === 2 ? 'place' : 'remove', true) }
+    if (ui.lesson === 0 && this.looked > 500) ui.lesson = 1; if (ui.lesson === 1 && this.walked > 14) { ui.lesson = 2; this.placing = this.kit('house')!; ui.kitting = true }
+    if (ui.set.timeRuns) this.hours += dt / 60
+    this.stream.update(p.x, p.z); this.ghosts()
+    const eye = { x: p.x, y: p.eyeY, z: p.z, yaw: p.yaw, pitch: p.pitch }, under = isWater(this.world.get(Math.floor(p.x), Math.floor(eye.y + 0.1), Math.floor(p.z)))
+    this.view.frame(eye, dt, sunAt(p.x, p.z, this.hours % 24, ui.day), this.sky, under); this.moveLabels()
+    if (now > this.slowAt) { this.slowAt = now + 500; this.slow(now) }
+    if (now > this.saveAt) { this.saveAt = now + 2000; if (this.unsaved.size || now % 10000 < 2000) void this.save() }
+  }
+  private slow(now: number) {
+    const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
+    this.watchBuilding(); ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
+    this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
+    ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
+    const n = this.places.near(p.x, p.z, this.col.coast < 0.5 ? 'cs' : 'c', 1, 2500)[0], num = (v: number) => Math.abs(v).toFixed(1).replace('.', ui.set.lang === 'pt' ? ',' : '.'); ui.place = n ? n.p[ui.set.lang === 'pt' ? 1 : 2] + (n.p[0] === 'c' && n.km > 12 ? ` (${Math.round(n.km)} km)` : '') : ''
+    ui.where = `${num(la)}° ${la < 0 ? 'S' : 'N'}, ${num(lo)}° ${lo < 0 ? (ui.set.lang === 'pt' ? 'O' : 'W') : (ui.set.lang === 'pt' ? 'L' : 'E')}`
+    i.frame = avg(f); i.slow = f[Math.floor(f.length * 0.99)] ?? 0; i.gen = avg(s.times.gen); i.mesh = avg(s.times.mesh); i.edit = avg(s.times.edit); i.mem = ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576; i.tri = this.view.info.triangles; i.draws = this.view.info.draws; i.chunks = this.world.chunks.size; i.queue = s.pending; let c = 0; for (const e of this.world.edits.values()) c += e.size; i.saved = c
+    if (ui.note && now - ui.noteAt > 3600) ui.note = ''
+    this.nameLabels()
+  }
+  private labelKey = ''
+  private nameLabels() {
+    const root = this.labelRoot; if (!root) return
+    const p = this.player, list = ui.set.labels ? this.places.near(p.x, p.z, 'cmil', 14, 1100) : [], key = ui.set.lang + list.map(l => l.p[2]).join(); if (key === this.labelKey) return
+    this.labelKey = key; root.replaceChildren(); this.labels = list.map(({ p: q }) => { const el = document.createElement('span'); el.className = `label k-${q[0]}`; el.textContent = q[ui.set.lang === 'pt' ? 1 : 2]; root.append(el); const x = xOf(q[4]), z = zOf(q[3]); return { el, x, y: this.ground(x, z) + 14, z } })
+  }
+  private moveLabels() {
+    const c = this.view.camera, p = this.player, m = c.matrixWorldInverse.elements, f = 1 / Math.tan(c.fov * Math.PI / 360)
+    for (const l of this.labels) {
+      let dx = l.x - p.x; dx -= Math.round(dx / 16384) * 16384; const dy = l.y - p.eyeY, dz = l.z - p.z, X = m[0]! * dx + m[4]! * dy + m[8]! * dz, Y = m[1]! * dx + m[5]! * dy + m[9]! * dz, Z = m[2]! * dx + m[6]! * dy + m[10]! * dz, d = Math.hypot(dx, dz), show = Z < -1 && d < 460 && !ui.panel
+      l.el.style.display = show ? '' : 'none'; if (show) { l.el.style.transform = `translate(-50%,-100%) translate(${(X / -Z * f / c.aspect * 0.5 + 0.5) * innerWidth}px,${(0.5 - Y / -Z * f * 0.5) * innerHeight}px)`; l.el.style.opacity = String(Math.min(1, (460 - d) / 120) * Math.min(1, d / 30)) }
+    }
+  }
+  setHour(h: number) { this.hours += ((h - localHour(this.player.x, this.hours) + 36) % 24) - 12; ui.hour = h }
+  setQuality(q: Settings['quality']) { ui.set.quality = q; this.view.setQuality(QUALITY[q]); this.stream.clear() }
+}
+export { TOOLS }
