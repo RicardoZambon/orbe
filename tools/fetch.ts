@@ -8,7 +8,7 @@ mkdirSync(RAW, { recursive: true })
 async function text(url: string, accept = '*/*'): Promise<string> {
   for (let n = 0; ; n++) {
     try {
-      const r = await fetch(url, { headers: { Accept: accept } })
+      const r = await fetch(url, { headers: { Accept: accept, 'Accept-Language': 'en' } })
       if (!r.ok) throw new Error(`${r.status} ${url}`)
       return await r.text()
     } catch (e) { if (n >= 3) throw e; await new Promise(f => setTimeout(f, 1500 * (n + 1))) }
@@ -29,7 +29,7 @@ const jobs: (() => Promise<void>)[] = [
   () => save('energy.csv', 'https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv'),
   () => save('ideal.csv', 'https://raw.githubusercontent.com/evoeten/United-Nations-General-Assembly-Votes-and-Ideal-Points/HEAD/Output/IdealpointestimatesAll_Apr2020.csv'),
   () => save('eurostat-debt.json', 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/gov_10dd_edpt1?format=JSON&unit=PC_GDP&sector=S13&na_item=GD&sinceTimePeriod=2022'),
-  () => save('oecd-debt.csv', 'https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD,DSD_EO@DF_EO,/.GGFLQ.A?startPeriod=2022&endPeriod=2025&dimensionAtObservation=AllDimensions', 'application/vnd.sdmx.data+csv'),
+  () => save('oecd-debt.csv', 'https://sdmx.oecd.org/public/rest/data/OECD.ECO.MAD,DSD_EO@DF_EO,/.GGFLQ.A?startPeriod=2024&endPeriod=2025&dimensionAtObservation=AllDimensions', 'application/vnd.sdmx.data+csv'),
 ]
 for (const s of SERIES) {
   jobs.push(() => save(`wb-${s.code}.json`,

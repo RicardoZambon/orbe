@@ -80,7 +80,7 @@ function pick(key: string, m: Meta, min = 2015): Fig {
 }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
-const dist = (a: Meta, b: Meta) => { const r = Math.PI / 180, h = Math.sin((a.lat - b.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((a.lon - b.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) }
+const dist = (a: Pick<Meta, 'lat' | 'lon'>, b: Pick<Meta, 'lat' | 'lon'>) => { const r = Math.PI / 180, h = Math.sin((a.lat - b.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((a.lon - b.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) }
 
 // --- Output in dollars, with an estimate when the World Bank has nothing recent ---
 const ratioPool = metas.flatMap(m => {
