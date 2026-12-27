@@ -39,7 +39,7 @@ onBeforeUnmount(() => globe.close())
     <canvas ref="canvas" /><div ref="names" class="names" aria-hidden="true" />
     <span v-if="me.on" class="pin me" :style="{ transform: `translate(${me.x}px,${me.y}px)` }"><b>{{ t('you') }}</b></span>
     <div v-if="spot.on && spot.name" class="pin" :style="{ transform: `translate(${spot.x}px,${spot.y}px)` }"><button class="main" @click="go">{{ t('land') }}<small>{{ spot.name }}</small></button></div>
-    <div class="side">
+    <div class="side" :class="{ over: ui.started || spot.on }">
       <h1>Orbe</h1><p class="tag">{{ t('tagline') }}</p>
       <section v-if="ui.gift" class="gift"><canvas :ref="giftArt" width="240" height="170" /><div><h2>{{ t('giftTitle') }}</h2><p>{{ ui.gift.name[ui.set.lang] }}</p><div class="row"><button class="main" @click="s.keepGift(true)">{{ t('giftBuild') }}</button><button @click="s.keepGift(false)">{{ t('giftKeep') }}</button></div></div></section>
       <div class="find">

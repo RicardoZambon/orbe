@@ -22,8 +22,28 @@ A block is a material and a shape: cube, slab, stairs, slope, pillar, panel and 
 - single block, line, floor, wall, hollow box, full box
 - copy, paste, turn and mirror
 - picker
+- symmetry: everything is built on both sides of a line
+
+**Large pieces** are 20 parts of a house or a garden. They snap to a grid of four blocks. A roof finds the walls below it and turns to the right side. The pieces use the material chosen in the bar.
+
+**Stamps** place a finished building in one click. Own buildings and the kits can be stamps.
+
+**Water** falls and fills closed basins. On open land it stays a small puddle. When a wall of a basin opens, the water runs out.
 
 **Kits** are step-by-step models. The next pieces appear as pink see-through blocks, and a click on one places it. There are nine: small house, stilt house, lighthouse, torii gate, windmill, stone bridge, small temple, yurt and mud tower. Each kit belongs to a region. Any building can become a kit, and a kit can be a file.
+
+## Sharing
+
+- A building is a file, or a link if it is small. The link holds all blocks behind the `#` sign. A browser does not send that part to the server.
+- The game checks every number of a file or a link. Broken data is refused.
+- The photo mode hides all buttons, changes the hour and the zoom, and writes a picture to the device.
+
+## Day, night and seasons
+
+- The sun follows the latitude, the day and the hour.
+- At night, lamps light the land and shine on water. Windows glow.
+- Each place has the seasons of its climate class. Leaves change, snow lies on open ground and roofs, and grass gets dry in the dry season. The north and the south are opposite. Near the equator there is no winter.
+- Seasons change only the colours. Blocks and saves stay the same.
 
 ## Look
 
@@ -43,6 +63,7 @@ The interface keeps the look of a nautical chart: dark ink, pale paper, and mage
 - A chunk is 32 by 32 blocks and 256 high. It is stored in sections of 32 blocks. An empty or full section is one number.
 - Workers generate chunks and build meshes. Equal faces are merged. If the browser allows no worker, the page does the work itself.
 - Beyond the chunks, a simple relief of the same Earth reaches to the horizon.
+- The page shows a small globe first. The code comes next, and the packed Earth arrives last, while the player already sees the menu.
 - Only the changes of the player are saved, in the browser database, with export to a file.
 - Only one tab may save. A second tab shows the world and says that it does not save. This keeps one tab from writing over the work of the other.
 - The build is one HTML file that also works when opened from disk.

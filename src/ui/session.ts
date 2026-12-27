@@ -28,11 +28,11 @@ export type Settings = { lang: Lang; quality: 'low' | 'medium' | 'high'; mouse: 
 const REACH = 40, touch = matchMedia('(pointer: coarse)').matches
 export const ui = reactive({
   panel: 'map' as Panel, playing: false, ready: 0, arrived: 0, broken: false, waiting: false, locked: false, noLock: false, touch, tool: 'block' as Tool, slots: ['plank', 'plaster', 'brick', 'ashlar', 'trunk', 'claytile', 'glass', 'lamp', 'meadow'].map(k => M[k]!), slot: 0, shape: 0, height: 0, anchor: false, hasClip: false, part: 'wall', twin: false, photo: false, zoom: 72, share: null as null | { id: string; name: string; link: string; state: 'wait' | 'ok' | 'big'; copied: boolean }, gift: null as null | Kit, asking: '' as '' | 'kitName', kitName: '',
-  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, lesson: -1, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, season: 'spring' as SeasonName, date: '', storeOk: true, storeWhy: 'noStore', started: false,
+  place: '', where: '', time: '', note: '', noteAt: 0, step: null as null | { a: number; b: number; name: { pt: string; en: string }; left: number; total: number }, kitting: false, far: false, lesson: -1, learned: 0, canUndo: false, canRedo: false, kits: [] as { id: string; name: { pt: string; en: string }; n: number; s: number }[], flying: true, hour: 9, day: 105, season: 'spring' as SeasonName, date: '', storeOk: true, storeWhy: 'noStore', started: false,
   set: { lang: navigator.language.startsWith('pt') ? 'pt' : 'en', quality: touch ? 'low' : 'medium', mouse: 1, labels: true, sound: true, weather: true, timeRuns: true, seasons: true, yearRuns: false, measure: false, aim: false } as Settings,
   info: { frame: 0, slow: 0, gen: 0, mesh: 0, edit: 0, mem: 0, tri: 0, draws: 0, chunks: 0, queue: 0, saved: 0 },
 })
-export const t = (k: string, p?: Record<string, string | number>) => say(ui.set.lang, k, p)
+export const t = (k: string, p?: Record<string, string | number>) => { const s = say(ui.set.lang, k, p); return p?.n === 1 ? s.replace('1 blocos', '1 bloco').replace('1 blocks', '1 block').replace('Faltam 1 peças', 'Falta 1 peça').replace('1 pieces', '1 piece') : s }
 const avg = (l: number[]) => l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0
 
 /** True when no other page of this browser has the world open. The right to write is kept until the page closes. */
@@ -103,7 +103,7 @@ export class Session {
   land(lat: number, lon: number, o: { up?: number; yaw?: number; pitch?: number; hour?: number } = {}) {
     if (!this.earth) { this.when(() => this.land(lat, lon, o)); return }
     this.stream.clear(); const p = this.player; p.x = xOf(lon); p.z = zOf(lat); p.y = this.ground(p.x, p.z) + (o.up ?? 26); p.yaw = o.yaw ?? 0; p.pitch = o.pitch ?? -0.3; p.vx = p.vy = p.vz = 0; p.flying = true
-    this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; this.cancel(); this.play()
+    this.hours = Math.floor(this.hours / 24) * 24 + 24 + hourFor(p.x, o.hour ?? 9.2); ui.started = true; ui.ready = 0; ui.lesson = -1; this.cancel(); this.play()
   }
   /** The flattest dry place near a point. */
   flat(lat: number, lon: number, r = 90, size = 9): [number, number] {
@@ -149,7 +149,7 @@ export class Session {
   photoMode() { ui.photo = !ui.photo; ui.panel = ''; this.cancel(); this.keys.clear(); this.button = 0; ui.zoom = this.view.camera.aspect < 1 ? 84 : 72; this.view.zoom(null); if (ui.photo) document.exitPointerLock?.(); else this.lock() }
   zoom(v: number) { ui.zoom = Math.max(18, Math.min(100, v)); this.view.zoom(ui.zoom) }
   async takePhoto(send = false) {
-    const blob = await this.view.photo(() => this.draw(0)); if (!blob) return; const name = `orbe-${ui.place.normalize('NFD').replace(/ \(.*/, '').replace(/[^\w]+/g, '-').toLowerCase() || 'foto'}.png`, file = new File([blob], name, { type: 'image/png' })
+    this.note('photoWait'); await new Promise(ok => setTimeout(ok, 60)); const blob = await this.view.photo(() => this.draw(0)); if (!blob) return; const name = `orbe-${ui.place.normalize('NFD').replace(/ \(.*/, '').replace(/[^\w]+/g, '-').toLowerCase() || 'foto'}.png`, file = new File([blob], name, { type: 'image/png' })
     if (send) { try { await navigator.share({ files: [file] }) } catch { /* The player closed the list. */ } return }
     this.give(blob, name); this.note('photoDone'); this.sound.tick()
   }
@@ -240,9 +240,9 @@ export class Session {
   /** Does the main or second action where the player looks. */
   act(kind: 'place' | 'remove', repeat = false) {
     if (!repeat) this.stroke = false
-    if (this.placing) { if (repeat) return; if (kind === 'remove') { this.cancel(); return } this.startKit(); return }
-    if (kind === 'place') { const c = this.piece(); if (c) { if (this.history.apply([c], repeat && this.stroke)) { this.sound.place(); this.stroke = true } this.watchBuilding(); return } if (repeat && this.building) return }
-    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const cells = this.both(moved(s.m, s.x, s.y, s.z)); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note('placed', { n }); this.sound.place() } return }
+    if (this.placing) { if (!repeat) this.startKit(); return }
+    if (kind === 'place') { const c = this.piece(); if (c) { if (this.history.apply([c], repeat && this.stroke)) { this.sound.place(); this.stroke = true } this.watchBuilding(); return } if (repeat && this.building) return; if (touch && ui.lesson === 3) { this.note('tapPiece'); return } }
+    if (ui.tool === 'paste') { if (repeat) return; if (kind === 'remove') { this.tool('block'); return } const s = this.spot(); if (s) { const cells = this.both(moved(s.m, s.x, s.y, s.z)); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return } const n = this.history.apply(cells); this.note(touch ? 'pastedT' : 'pasted', { n }); this.sound.place() } return }
     if (ui.tool === 'part') {
       if (repeat) return; const r = this.room(); if (!r) return
       const cells = this.both(r.cells); if (cells.some(([x, , z]) => !this.world.loaded(x, z))) { this.note('far'); return }
@@ -335,12 +335,15 @@ export class Session {
   tick(now = performance.now()) {
     const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (!ui.playing || ui.panel === 'map') return
     this.frames.push(dt * 1000); if (this.frames.length > 300) this.frames.shift()
-    const p = this.player, k = this.keys, on = (...c: string[]) => c.some(v => k.has(v)) ? 1 : 0, x0 = p.x, z0 = p.z, ready = this.stream.ready
+    const p = this.player, k = this.keys, on = (...c: string[]) => c.some(v => k.has(v)) ? 1 : 0, x0 = p.x, y0 = p.y, z0 = p.z, ready = this.stream.ready
     if (ui.ready < 1) ui.ready = ready > 0.6 ? 1 : ready
     if (!ui.panel) p.update(this.world, { ahead: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - this.stick.y, side: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, up: on('Space', 'KeyE') - on('KeyQ') + this.stick.up, run: on('ShiftLeft', 'ShiftRight') > 0 || Math.hypot(this.stick.x, this.stick.y) > 0.96 }, dt)
-    ui.flying = p.flying; this.walked += Math.hypot(p.x - x0, p.z - z0)
+    ui.flying = p.flying; this.walked += Math.hypot(p.x - x0, p.z - z0, p.y - y0)
     if (this.button && !ui.panel && (this.wait -= dt) < 0 && now - this.buttonAt > 260) { this.wait = 0.11; this.act(this.button === 2 ? 'place' : 'remove', true) }
-    if (ui.lesson === 0 && this.looked > 500) ui.lesson = 1; if (ui.lesson === 1 && this.walked > 14) { ui.lesson = 2; this.placing = this.kit('house')!; ui.kitting = true }
+    if (ui.lesson >= 0) ui.learned = ui.lesson === 0 ? Math.min(1, this.looked / 260) : ui.lesson === 1 ? Math.min(1, this.walked / 9) : 0
+    if (ui.lesson === 0 && this.looked > 260) { ui.lesson = 1; this.walked = 0 } if (ui.lesson === 1 && this.walked > 9) ui.lesson = 2
+    // The house stays in the hand until it stands, also after Escape or another tool.
+    if (ui.lesson === 2 && !this.placing && !ui.panel) { this.cancel(); ui.tool = 'block'; this.placing = this.kit('house')!; ui.kitting = true }
     if (ui.set.timeRuns) { const was = Math.floor(this.hours / 24); this.hours += dt / 60; if (Math.floor(this.hours / 24) > was) this.days += 1 }
     if (ui.set.yearRuns && ui.set.seasons) this.days += dt * 365 / 720
     if (this.days >= 1) { const n = Math.floor(this.days); this.days -= n; ui.day = (ui.day - 1 + n) % 365 + 1 }
@@ -355,7 +358,7 @@ export class Session {
   aimMode() { ui.set.aim = !ui.set.aim; this.cursor = null; this.ghostKey = '' }
   private slow(now: number) {
     const p = this.player, i = ui.info, s = this.stream, f = [...this.frames].sort((a, b) => a - b), la = latOf(p.z), lo = lonOf(p.x), h = localHour(p.x, this.hours)
-    this.watchBuilding(); ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
+    this.watchBuilding(); const b = this.building; ui.far = !!b && Math.hypot(b.site.x - p.x, b.site.z - p.z) > 160; ui.canUndo = this.history.canUndo; ui.canRedo = this.history.canRedo
     this.earth.column(Math.floor(p.x), Math.floor(p.z), this.col); const w = ui.set.weather && ui.lesson < 0 ? weatherAt(this.col, p.x, p.z, this.hours, ui.day) : { cover: 0.2, rain: 0, snow: 0, dust: 0 }; for (const k of ['cover', 'rain', 'snow', 'dust'] as const) this.sky[k] += (w[k] - this.sky[k]) * 0.12
     this.dates(); ui.hour = h; ui.time = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`
     const n = this.places.near(p.x, p.z, this.col.coast < 0.5 ? 'cs' : 'c', 1, 2500)[0], num = (v: number) => Math.abs(v).toFixed(1).replace('.', ui.set.lang === 'pt' ? ',' : '.'); ui.place = n ? n.p[ui.set.lang === 'pt' ? 1 : 2] + (n.p[0] === 'c' && n.km > 12 ? ` (${Math.round(n.km)} km)` : '') : ''
