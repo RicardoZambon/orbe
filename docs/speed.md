@@ -36,6 +36,8 @@ Emulated: 1.6 Mbit/s, 150 ms of delay, a processor four times slower, a screen o
 | World ready to land | 24.6 s | 20.6 to 22.1 s |
 | Size on the way | 3.23 MB | 2.42 MB |
 
+The "now" column was measured on a quiet computer. On a busy one, with the final file, the menu answered after 5.4 s and the world was ready after 27.9 s.
+
 A place chosen early opens by itself when the Earth is complete.
 
 ## Phone
